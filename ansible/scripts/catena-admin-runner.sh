@@ -54,6 +54,24 @@ if [ "$action" = "dispatch-path-proof" ]; then
     exit 0
 fi
 
+# While Catena updates itself, the gate decides which actions run: the reads, and
+# the actions that change nothing on the server. Without the marker there is no
+# update and nothing is asked, so a host whose catena-actions has no gate still
+# dispatches. With the marker, a gate that cannot answer refuses. The gate reads
+# PAYLOAD from the environment and never the session's stdin.
+UPDATE_MODE_FILE=/var/lib/catena/update/mode
+ACTIONS_GATE=/usr/local/bin/catena-actions
+if [ -e "$UPDATE_MODE_FILE" ]; then
+    gate_rc=0
+    "$ACTIONS_GATE" gate "$action" </dev/null >/dev/null || gate_rc=$?
+    if [ "$gate_rc" -ne 0 ]; then
+        if [ "$gate_rc" -ne 76 ]; then
+            echo "catena-admin-runner: '$action' is refused while Catena updates itself; the update check did not answer (status $gate_rc)" >&2
+        fi
+        exit 76
+    fi
+fi
+
 ACTIONS_FILE=/etc/catena/admin-actions
 if [ ! -f "$ACTIONS_FILE" ]; then
     echo "catena-admin-runner: dispatch table missing at $ACTIONS_FILE" >&2

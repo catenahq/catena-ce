@@ -43,6 +43,8 @@ PAYLOAD_ENV = "CATENA_DISPATCH_PAYLOAD"
 
 # Where the runner sources its dispatch table; the environment cannot move it.
 FIXED_TABLE = "ACTIONS_FILE=/etc/catena/admin-actions"
+FIXED_MARKER = "UPDATE_MODE_FILE=/var/lib/catena/update/mode"
+FIXED_GATE = "ACTIONS_GATE=/usr/local/bin/catena-actions"
 
 # One CE arm, enough to prove base-first precedence and that the table still
 # dispatches at all.
@@ -73,6 +75,12 @@ def dispatch(tmp_path):
     # at the rendered one.
     text = RUNNER.read_text()
     assert text.count(FIXED_TABLE) == 1
+    marker = tmp_path / "update-mode"
+    gate = tmp_path / "catena-actions"
+    for fixed, moved in ((FIXED_MARKER, f"UPDATE_MODE_FILE={marker}"),
+                         (FIXED_GATE, f"ACTIONS_GATE={gate}")):
+        assert text.count(fixed) == 1
+        text = text.replace(fixed, moved)
     runner.write_text(text.replace(FIXED_TABLE, f"ACTIONS_FILE={actions_file}"))
     runner.chmod(0o755)
 
@@ -88,6 +96,9 @@ def dispatch(tmp_path):
 
     run.overlay = overlay  # type: ignore[attr-defined]
     run.runner = runner  # type: ignore[attr-defined]
+    run.marker = marker  # type: ignore[attr-defined]
+    run.gate = gate  # type: ignore[attr-defined]
+    run.gate_log = tmp_path / "gate.log"  # type: ignore[attr-defined]
     return run
 
 
@@ -371,6 +382,83 @@ def test_the_proof_with_a_payload_on_the_command_line_is_refused(dispatch):
     r = _proof(dispatch.runner, "c2VjcmV0")
     assert r.returncode == 2
     assert r.stdout == "" and "c2VjcmV0" not in r.stderr
+
+
+# --- update mode ----------------------------------------------------------------
+
+def _stub_gate(dispatch, rc: int) -> None:
+    """A gate that records its argv, its PAYLOAD and the stdin it reads."""
+    dispatch.gate.write_text(
+        "#!/usr/bin/env bash\n"
+        f'printf "argv:%s\\npayload:%s\\n" "$*" "${{PAYLOAD:-}}" > {dispatch.gate_log}\n'
+        f'printf "stdin:%s\\n" "$(cat)" >> {dispatch.gate_log}\n'
+        f"echo gate-stdout\nexit {rc}\n"
+    )
+    dispatch.gate.chmod(0o755)
+
+
+def test_without_the_marker_the_gate_never_runs(dispatch):
+    _stub_gate(dispatch, 76)
+    r = dispatch("disk-usage")
+    assert r.returncode == 0 and "CE-WON" in r.stdout, r.stderr
+    assert not dispatch.gate_log.exists()
+
+
+def test_with_the_marker_and_an_allowing_gate_the_action_dispatches(dispatch):
+    dispatch.marker.write_text("{}")
+    _stub_gate(dispatch, 0)
+    r = dispatch("disk-usage")
+    assert r.returncode == 0, r.stderr
+    assert "CE-WON" in r.stdout
+
+
+def test_a_refusing_gate_exits_76_and_nothing_runs(dispatch):
+    dispatch.marker.write_text("{}")
+    _stub_gate(dispatch, 76)
+    r = dispatch("backup-now")
+    assert r.returncode == 76
+    assert r.stdout == "", "the gate's own output reached the caller"
+
+
+def test_a_gate_that_cannot_answer_refuses(dispatch):
+    dispatch.marker.write_text("{}")
+    r = dispatch("disk-usage")
+    assert r.returncode == 76, "a missing gate must refuse"
+    assert r.stdout == ""
+    for rc in (1, 2):
+        _stub_gate(dispatch, rc)
+        r = dispatch("disk-usage")
+        assert r.returncode == 76, rc
+        assert r.stdout == ""
+        assert f"status {rc}" in r.stderr
+
+
+def test_the_proof_answers_while_updating_with_a_failing_gate(dispatch):
+    dispatch.marker.write_text("{}")
+    _stub_gate(dispatch, 1)
+    r = _proof(dispatch.runner)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == [f"dispatch-path-proof {dispatch.runner.parent.name}"]
+
+
+def test_the_gate_gets_the_name_and_the_payload_and_leaves_stdin_to_the_action(dispatch):
+    dispatch.marker.write_text("{}")
+    _stub_gate(dispatch, 0)
+    _drop_in(dispatch.overlay, "10-stdin.sh", """
+catena_admin_dispatch_payload() {
+    case "$1" in
+        panel-stdin) printf 'READ:%s\\n' "$(cat)" ;;
+        *) return 127 ;;
+    esac
+}
+""")
+    env = dict(os.environ, **{PAYLOAD_ENV: "aGVsbG8="})
+    r = subprocess.run(["bash", str(dispatch.runner), "panel-stdin"], input="SESSION-BYTES",
+                       capture_output=True, text=True, env=env, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert "READ:SESSION-BYTES" in r.stdout
+    log = dispatch.gate_log.read_text().splitlines()
+    assert log == ["argv:gate panel-stdin", "payload:aGVsbG8=", "stdin:"]
 
 
 def test_the_overlay_directory_is_created_root_owned_by_the_converge():
