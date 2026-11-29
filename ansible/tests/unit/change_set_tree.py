@@ -39,11 +39,46 @@ class Machine:
         self.answers: dict[tuple, str] = {}
         self.failing: set[tuple] = set()
         self.environ = {"CATENA_ADMIN_IMAGE": "ghcr.io/catenahq/catena-admin:v1"} | (environ or {})
+        self.fs: dict[str, dict | None] = {}          # path -> what stat_file returns
+        self.systemd: dict[str, dict] = {}            # unit -> UnitFileState/ActiveState/Type
+        self.specs: dict[str, dict] = {}              # swarm service -> its .Spec
+        self.stacks: dict[str, list[str]] = {}        # stack -> its services
+        self.probes: dict[tuple, tuple[int, str]] = {}
+        self.docker_down = False
 
     def run(self, argv):
         if tuple(argv) in self.failing:
             raise change_set.ChangeSetError(f"{argv[0]} failed")
         return self.answers.get(tuple(argv), "x")
+
+    def exec(self, argv):
+        argv = list(argv)
+        if tuple(argv) in self.probes:
+            rc, out = self.probes[tuple(argv)]
+            return rc, out, "" if rc == 0 else "probe failed"
+        if argv[:2] == ["systemctl", "show"]:
+            blocks = []
+            for name in argv[4:]:
+                state = self.systemd.get(name)
+                blocks.append("\n".join([
+                    f"Id={name}", f"LoadState={'loaded' if state else 'not-found'}",
+                    f"UnitFileState={(state or {}).get('enabled', '')}",
+                    f"ActiveState={(state or {}).get('active', 'inactive')}",
+                    f"Type={(state or {}).get('type', 'simple')}"]))
+            return 0, "\n\n".join(blocks) + "\n", ""
+        if argv[:3] == ["docker", "service", "inspect"]:
+            if self.docker_down:
+                return 1, "", "Cannot connect to the Docker daemon"
+            names = argv[5:]
+            out = "".join(f"{n}\t{json.dumps(self.specs[n])}\n" for n in names if n in self.specs)
+            missing = [n for n in names if n not in self.specs]
+            err = "".join(f"Status: Error: No such service: {n}, Code: 1\n" for n in missing)
+            return (1 if missing else 0), out, err
+        if argv[:3] == ["docker", "stack", "services"]:
+            return 0, "".join(f"{n}\n" for n in self.stacks.get(argv[3], [])), ""
+        if argv[:2] == ["docker", "info"]:
+            return 0, "node-1\n", ""
+        return 0, self.answers.get(tuple(argv), "x"), ""
 
     def read(self, path):
         return {"/etc/machine-id": MACHINE_ID + "\n", "/proc/meminfo": "MemTotal: 8000000 kB\n",
@@ -51,8 +86,8 @@ class Machine:
 
     @property
     def env(self) -> change_set.Env:
-        return change_set.Env(run=self.run, environ=self.environ, read=self.read,
-                              collections="/nonexistent")
+        return change_set.Env(run=self.run, exec=self.exec, stat_file=self.fs.get,
+                              environ=self.environ, read=self.read, collections="/nonexistent")
 
 
 def write_store(path: Path, store: dict | None = None, **changes) -> Path:

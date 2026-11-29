@@ -33,22 +33,40 @@ ledger for another machine. Anything above that cannot be computed fails the
 plan (exit 1): a failed query is unknown, never unchanged, and the caller runs
 the whole tree. The store and the secrets are only read.
 
-The ledger is JSON: {"version": 1, "host": {"machine_id": ...}, "tree_sha256":
-..., "units": {<unit>: {"inputs": <hash>, "parts": {<part>: <digest>}}}}.
+The ledger (0600, in a 0700 directory) is JSON: {"version": 1, "host":
+{"machine_id": ..., "swarm_node_id": ...}, "tree_sha256": ..., "units":
+{<unit>: {"inputs": <hash>, "parts": {<part>: <digest>}, "owned": {"files":
+{<path>: {sha256, mode, owner, group} or null}, "units": {<name>: {enabled,
+active}}, "services": {<name>: <digest of .Spec>}, "stacks": {<stack>:
+[<service>]}, "probes": {<name>: <digest of stdout> or null}}}}}.
+
+`plan` also reads what each unit owns and selects a unit whose file, systemd
+unit, swarm service or probe reads differently from its record (a path two
+units record selects them all), and lists the stacks whose services are all as
+recorded (`unchanged_stacks`). `commit` writes the record after a run that
+ended ok: the playbooks/callback_plugins/catena_ledger.py callback, enabled by
+CATENA_LEDGER_PENDING naming a file, saves what each role's tasks wrote
+(copy, template, file, lineinfile, blockinfile and get_url destinations,
+systemd units, `docker stack deploy`, `docker service create|update` and
+`catena-tier1 apply` services), and `commit` reads their state then. A failed
+run commits nothing, so every unit it ran is selected again.
 
 change_set.yml, at a role's root (all keys optional):
 
   units:  {<unit>: {tags: [...], files: [globs of the role dir only this unit
           hashes; a file no unit claims is every unit's], with: [units run
-          together], tail: [tags], reads: [names]}}
+          together], tail: [tags], reads: [names], probes: [{name: ...,
+          argv: [...]}] (the output is owned state)}}
   with, tail, reads   as in a unit, for every unit of the role
-  queries:            [{name: ..., argv: [...]}]
-  store_blocks:       [names of store blocks]
+  queries:            [{name: ..., argv: [...]}]   (output is an input)
+  store_blocks:      [names of store blocks]
   dynamic:            {<file>: <variable whose literals name what the file looks up>}
 
 Usage:
   change_set.py plan --root <tree> --store <config.json> [--ledger <file>]
                      [--image <ref>] [--full]
+  change_set.py commit --root <tree> --store <config.json> --ledger <file>
+                       --pending <file> [--units a,b] [--image <ref>]
 """
 from __future__ import annotations
 
@@ -57,9 +75,12 @@ import fnmatch
 import hashlib
 import importlib.util
 import json
+import grp
 import os
+import pwd
 import re
 import socket
+import stat
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -121,10 +142,42 @@ def _run(argv: list[str]) -> str:
     return done.stdout
 
 
+def _exec(argv: list[str]) -> tuple[int, str, str]:
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, "", str(exc)
+    return done.returncode, done.stdout, done.stderr
+
+
+def _stat_file(path: str) -> dict | None:
+    """What a path holds now: None when absent, else its type, mode, owner, group
+    and, for a file, the sha256 of its bytes."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    try:
+        owner = pwd.getpwuid(st.st_uid).pw_name
+    except KeyError:
+        owner = str(st.st_uid)
+    try:
+        group = grp.getgrgid(st.st_gid).gr_name
+    except KeyError:
+        group = str(st.st_gid)
+    kind = "file" if stat.S_ISREG(st.st_mode) else "dir" if stat.S_ISDIR(st.st_mode) else "other"
+    out = {"type": kind, "mode": f"{stat.S_IMODE(st.st_mode):04o}", "owner": owner, "group": group}
+    if kind == "file":
+        out["sha256"] = _sha256(Path(path))
+    return out
+
+
 @dataclass
 class Env:
     """What a plan reads outside the tree, replaceable in tests."""
     run: Callable[[list[str]], str] = _run
+    exec: Callable[[list[str]], tuple[int, str, str]] = _exec
+    stat_file: Callable[[str], dict | None] = _stat_file
     environ: dict = field(default_factory=lambda: dict(os.environ))
     collections: str = COLLECTIONS
     read: Callable[[str], str | None] = lambda path: (
@@ -165,6 +218,7 @@ class Unit:
     tail: list[str] = field(default_factory=list)
     reads: list[str] = field(default_factory=list)
     queries: list[dict] = field(default_factory=list)
+    probes: list[dict] = field(default_factory=list)
     store_blocks: list[str] = field(default_factory=list)
     dynamic: dict = field(default_factory=dict)
 
@@ -206,7 +260,7 @@ def load_units(ansible: Path) -> list[Unit]:
                 with_=shared["with_"] + list(spec.get("with") or []),
                 tail=shared["tail"] + list(spec.get("tail") or []),
                 reads=shared["reads"] + list(spec.get("reads") or []),
-                queries=shared["queries"], store_blocks=shared["store_blocks"],
+                queries=shared["queries"], probes=list(spec.get("probes") or []), store_blocks=shared["store_blocks"],
                 dynamic=shared["dynamic"]))
     names = {u.name for u in units}
     for u in units:
@@ -465,7 +519,145 @@ def read_ledger(path: Path | None, env: Env) -> tuple[dict | None, str]:
     here = (env.read("/etc/machine-id") or "").strip()
     if not recorded or recorded != here:
         return None, "the ledger was recorded on another machine"
+    node, now = (ledger.get("host") or {}).get("swarm_node_id"), swarm_node_id(env)
+    if node and now and node != now:
+        return None, "the ledger was recorded under another swarm node"
     return ledger, ""
+
+
+def swarm_node_id(env: Env) -> str:
+    rc, out, _ = env.exec(["docker", "info", "--format", "{{.Swarm.NodeID}}"])
+    return out.strip() if rc == 0 else ""
+
+
+# --- what a unit owns: files, systemd units, swarm services, probes ------------
+
+@dataclass
+class Observation:
+    """The host as the ledger's records read it. A source that did not answer is
+    None, so its records are unknown rather than unchanged."""
+    files: dict[str, dict | None]
+    units: dict[str, dict] | None
+    services: dict[str, str | None] | None
+
+
+def read_units(env: Env, names: set[str]) -> dict[str, dict] | None:
+    """name -> {"loaded", "enabled", "active"} from one systemctl call."""
+    if not names:
+        return {}
+    ordered = sorted(names)
+    rc, out, _ = env.exec(["systemctl", "show", "-p", "Id,LoadState,UnitFileState,ActiveState,Type",
+                           *ordered])
+    if rc != 0:
+        return None
+    found: dict[str, dict] = {}
+    for block in out.strip().split("\n\n"):
+        props = dict(ln.split("=", 1) for ln in block.splitlines() if "=" in ln)
+        if props.get("Id"):
+            found[props["Id"]] = {
+                "loaded": props.get("LoadState") == "loaded",
+                "enabled": props.get("UnitFileState", ""),
+                "active": props.get("ActiveState") == "active" and props.get("Type") != "oneshot"}
+    return {n: found.get(n, {"loaded": False, "enabled": "", "active": False}) for n in ordered}
+
+
+def read_services(env: Env, names: set[str]) -> dict[str, str | None] | None:
+    """name -> digest of the service's .Spec (None: absent) from one docker call."""
+    if not names:
+        return {}
+    ordered = sorted(names)
+    rc, out, err = env.exec(["docker", "service", "inspect", "--format",
+                             "{{.Spec.Name}}\t{{json .Spec}}", *ordered])
+    found = {}
+    for line in out.splitlines():
+        name, _, spec = line.partition("\t")
+        if name and spec:
+            found[name] = digest(json.loads(spec))
+    if rc != 0 and any("No such" not in ln for ln in err.splitlines() if ln.strip()):
+        return None
+    return {n: found.get(n) for n in ordered}
+
+
+def run_probe(env: Env, argv: list[str]) -> str | None:
+    rc, out, _ = env.exec(list(argv))
+    return hashlib.sha256(out.encode()).hexdigest() if rc == 0 else None
+
+
+def observe(env: Env, files: set[str], units: set[str], services: set[str]) -> Observation:
+    return Observation({p: env.stat_file(p) for p in sorted(files)},
+                       read_units(env, units), read_services(env, services))
+
+
+def _owned_names(owned: dict) -> tuple[set, set, set]:
+    return (set(owned.get("files") or {}), set(owned.get("units") or {}),
+            set(owned.get("services") or {}))
+
+
+def _file_reason(path: str, recorded: dict | None, now: dict | None) -> str:
+    if now is None:
+        return f"file {path} is missing"
+    if recorded is None:
+        return f"file {path} appeared where none was recorded"
+    return f"file {path} changed"
+
+
+def owned_reasons(ledger: dict, units: list[Unit], env: Env) -> tuple[dict, list]:
+    """({unit: why its owned state reads differently from the record}, the stacks
+    whose every recorded service is present as recorded). A path two units
+    record that differs selects them all."""
+    owned = {u.name: (ledger["units"].get(u.name) or {}).get("owned") or {} for u in units}
+    files: set[str] = set()
+    names: set[str] = set()
+    services: set[str] = set()
+    for record in owned.values():
+        f, n, s = _owned_names(record)
+        files |= f
+        names |= n
+        services |= s
+    now = observe(env, files, names, services)
+    moved = {p for record in owned.values() for p, state in (record.get("files") or {}).items()
+             if now.files[p] != state}
+    reasons: dict[str, list[str]] = {}
+    for unit in units:
+        record, why = owned[unit.name], []
+        for path, state in sorted((record.get("files") or {}).items()):
+            if path in moved:
+                why.append(_file_reason(path, state, now.files[path]))
+        for name, state in sorted((record.get("units") or {}).items()):
+            if now.units is None:
+                why.append(f"unit {name} cannot be read: systemctl did not answer")
+                continue
+            seen = now.units[name]
+            if not seen["loaded"]:
+                why.append(f"unit {name} is missing")
+            elif seen["enabled"] != state.get("enabled"):
+                why.append(f"unit {name} is {seen['enabled'] or 'not enabled'}, not {state.get('enabled')}")
+            elif state.get("active") and not seen["active"]:
+                why.append(f"unit {name} is not active")
+        for name, spec in sorted((record.get("services") or {}).items()):
+            if now.services is None:
+                why.append(f"service {name} cannot be read: docker did not answer")
+            elif now.services[name] is None:
+                why.append(f"service {name} is missing")
+            elif now.services[name] != spec:
+                why.append(f"service {name} changed")
+        recorded_probes = record.get("probes") or {}
+        for probe in unit.probes:
+            seen_probe = run_probe(env, probe["argv"])
+            if probe["name"] not in recorded_probes:
+                why.append(f"probe {probe['name']} has no record")
+            elif seen_probe is None or seen_probe != recorded_probes[probe["name"]]:
+                why.append(f"probe {probe['name']} {'failed' if seen_probe is None else 'changed'}")
+        if why:
+            reasons[unit.name] = why
+    stacks: dict[str, bool] = {}
+    for record in owned.values():
+        for stack, members in (record.get("stacks") or {}).items():
+            ok = now.services is not None and all(
+                now.services.get(m) is not None
+                and now.services[m] == (record.get("services") or {}).get(m) for m in members)
+            stacks[stack] = stacks.get(stack, True) and ok
+    return reasons, sorted(s for s, ok in stacks.items() if ok)
 
 
 def _closure(units: list[Unit], selected: set[str]) -> set[str]:
@@ -508,6 +700,10 @@ def plan(root: Path, store_path: Path, ledger_path: Path | None = None, image: s
                        if now[name]["parts"].get(p) != record.get(p))
         if moved:
             reasons[name] = [f"input {p}" for p in moved]
+    owned, stacks = owned_reasons(ledger, tree.units, env)
+    for name, why in owned.items():
+        reasons[name] = reasons.get(name, []) + why
+    out["unchanged_stacks"] = stacks
     selected = _closure(tree.units, set(reasons))
     for name in selected - set(reasons):
         reasons[name] = ["runs with another unit"]
@@ -527,6 +723,116 @@ def plan(root: Path, store_path: Path, ledger_path: Path | None = None, image: s
                validate=list(dict.fromkeys(
                    [u.role for u in ordered] + (["tier1_stack"] if "tier1_stack" in tags else []))))
     return out
+
+
+# --- the commit -------------------------------------------------------------------
+
+def read_pending(path: Path) -> list[dict]:
+    """The records the catena_ledger callback wrote, from a run that ended ok."""
+    try:
+        doc = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise ChangeSetError(f"no record of what the run wrote: {exc}") from exc
+    if not isinstance(doc, dict) or doc.get("ok") is not True:
+        raise ChangeSetError("the run did not end ok: nothing is recorded")
+    return list(doc.get("records") or [])
+
+
+def unit_for(units: list[Unit], role: str, tags: list[str]) -> list[Unit]:
+    """The units of a role a task belongs to: the one whose tags the task
+    carries, or every unit of the role when it carries none of them."""
+    mine = [u for u in units if u.role == role]
+    hit = [u for u in mine if set(u.tags) & set(tags)]
+    return hit if len(mine) > 1 and hit else mine
+
+
+def _stack_services(env: Env, stack: str) -> list[str]:
+    rc, out, err = env.exec(["docker", "stack", "services", stack, "--format", "{{.Name}}"])
+    if rc != 0:
+        raise ChangeSetError(f"docker stack services {stack} exited {rc}: {err.strip()}")
+    return sorted(ln.strip() for ln in out.splitlines() if ln.strip())
+
+
+def commit(root: Path, store_path: Path, ledger_path: Path, pending_path: Path,
+           ran: list[str] | None = None, image: str = "", env: Env | None = None) -> dict:
+    """Record the run in the ledger: for each unit that ran (all of them when
+    `ran` is None), its input hash and parts for the store given, and the files,
+    systemd units, swarm services and probes it wrote, read now. Other units'
+    records stay. Nothing is written unless the pending file says the run ended ok."""
+    env = env or Env()
+    records = read_pending(pending_path)
+    tree = Tree(root)
+    names = [u.name for u in tree.units]
+    if ran is not None and set(ran) - set(names):
+        raise ChangeSetError(f"unknown units {sorted(set(ran) - set(names))}")
+    ran_units = [u for u in tree.units if ran is None or u.name in ran]
+    now = compute(root, store_path, image, env)
+
+    wrote: dict[str, dict] = {u.name: {"files": {}, "units": set(), "services": set(), "stacks": set()}
+                              for u in ran_units}
+    for rec in records:
+        for unit in unit_for(ran_units, rec.get("role", ""), list(rec.get("tags") or [])):
+            mine = wrote[unit.name]
+            kind = rec.get("kind")
+            if kind == "file":
+                mine["files"][rec["path"]] = None
+            elif kind == "unit":
+                mine["units"].add(rec["name"])
+            elif kind == "service":
+                mine["services"].add(rec["name"])
+            elif kind == "stack":
+                mine["stacks"].add(rec["stack"])
+    stacks = {s: _stack_services(env, s) for m in wrote.values() for s in m["stacks"]}
+    for mine in wrote.values():
+        for stack in mine["stacks"]:
+            mine["services"] |= set(stacks[stack])
+    obs = observe(env, {p for m in wrote.values() for p in m["files"]},
+                  {n for m in wrote.values() for n in m["units"]},
+                  {n for m in wrote.values() for n in m["services"]})
+    if obs.units is None or obs.services is None:
+        raise ChangeSetError("systemd or docker did not answer: the run is not recorded")
+
+    ledger, _ = read_ledger(ledger_path, env)
+    doc = ledger or {"units": {}}
+    doc["units"] = {n: v for n, v in doc["units"].items() if n in names}
+    for unit in ran_units:
+        mine = wrote[unit.name]
+        doc["units"][unit.name] = {
+            "inputs": now[unit.name]["inputs"], "parts": now[unit.name]["parts"],
+            "owned": {
+                "files": {p: obs.files[p] for p in sorted(mine["files"])},
+                "units": {n: {"enabled": obs.units[n]["enabled"], "active": obs.units[n]["active"]}
+                          for n in sorted(mine["units"])},
+                "services": {n: obs.services[n] for n in sorted(mine["services"])
+                             if obs.services[n] is not None},
+                "stacks": {s: stacks[s] for s in sorted(mine["stacks"])},
+                "probes": {p["name"]: run_probe(env, p["argv"]) for p in unit.probes}}}
+    # A path two units record is recorded as this run left it under both.
+    left = {p: obs.files[p] for m in wrote.values() for p in m["files"]}
+    for name, entry in doc["units"].items():
+        if name not in {u.name for u in ran_units}:
+            for path in (entry.get("owned") or {}).get("files", {}):
+                if path in left:
+                    entry["owned"]["files"][path] = left[path]
+    machine = (env.read("/etc/machine-id") or "").strip()
+    if not machine:
+        raise ChangeSetError("no machine-id: the ledger cannot name this host")
+    doc.update(version=LEDGER_VERSION, tree_sha256=tree_hash.identify(root)["tree_sha256"],
+               host={"machine_id": machine, "swarm_node_id": swarm_node_id(env)})
+    write_ledger(ledger_path, doc)
+    return {"units": [u.name for u in ran_units]}
+
+
+def write_ledger(path: Path, doc: dict) -> None:
+    """The ledger, atomically, in a directory only root enters."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as out:
+        json.dump(doc, out, indent=1, sort_keys=True)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp, path)
 
 
 # --- the test's view of dynamic reads -------------------------------------------
@@ -571,9 +877,20 @@ def main(argv: list[str]) -> int:
     p.add_argument("--ledger", type=Path)
     p.add_argument("--image", default="")
     p.add_argument("--full", action="store_true")
+    c = sub.add_parser("commit", help="record a run that ended ok in the ledger")
+    c.add_argument("--root", type=Path, required=True)
+    c.add_argument("--store", type=Path, required=True)
+    c.add_argument("--ledger", type=Path, required=True)
+    c.add_argument("--pending", type=Path, required=True)
+    c.add_argument("--units", help="the units that ran, comma-separated; all when absent")
+    c.add_argument("--image", default="")
     args = ap.parse_args(argv)
     try:
-        result = plan(args.root, args.store, args.ledger, args.image, args.full)
+        if args.command == "commit":
+            result = commit(args.root, args.store, args.ledger, args.pending,
+                            args.units.split(",") if args.units else None, args.image)
+        else:
+            result = plan(args.root, args.store, args.ledger, args.image, args.full)
     except (ChangeSetError, OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"change_set: {exc}", file=sys.stderr)
         return 1
