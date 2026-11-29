@@ -1,0 +1,11 @@
+---
+# traefik and postgres each contribute a spec to the tier-1 file the converge
+# tail renders (playbooks/tasks/converge_tail.yml), so a run that selects one
+# runs both and the tail (helpers/change_set.py).
+with: [postgres]
+tail: [tier1_stack]
+
+# The service's desired state is computed by the engine from the image.
+queries:
+  - name: tier1-spec
+    argv: [/usr/local/bin/catena-tier1, spec, catena-traefik]

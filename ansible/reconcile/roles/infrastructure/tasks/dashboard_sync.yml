@@ -28,6 +28,24 @@
 - name: "dashboard-sync: the served domains"
   ansible.builtin.import_tasks: "{{ playbook_dir }}/tasks/served_zones.yml"
 
+# The ids of the realm's two sign-in flows: this converge's own read when the
+# keycloak realm ran in it, else the ids the realm unit recorded with its flows
+# (keycloak_flows_record).
+- name: "dashboard-sync: the record of the sign-in flows"
+  ansible.builtin.slurp:
+    src: "{{ keycloak_flows_record }}"
+  register: _dashboard_sync_flows_record
+  failed_when: false
+  when: keycloak_signin_flows is not defined
+
+- name: "dashboard-sync: the sign-in flow ids to write"
+  ansible.builtin.set_fact:
+    _dashboard_sync_signin_flows: >-
+      {{ keycloak_signin_flows
+         if (keycloak_signin_flows is defined)
+         else ((((_dashboard_sync_flows_record.content | default('') | b64decode) or '{}')
+                | from_json).signin_flow_ids | default({})) }}
+
 - name: "dashboard-sync: env file ({{ dashboard_sync_env_path }})"
   ansible.builtin.template:
     src: dashboard-sync.env.j2

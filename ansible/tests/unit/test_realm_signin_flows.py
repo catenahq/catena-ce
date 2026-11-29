@@ -33,6 +33,7 @@ Run: uv run pytest tests/unit/test_realm_signin_flows.py
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 import stat
@@ -350,7 +351,10 @@ def test_the_generation_moves_on_a_changed_or_missing_flow_only():
 
 
 def test_the_record_holds_the_generation_and_every_digest():
-    assert F.keycloak_flow_record(2, {"b": "2", "a": "1"}) == {"generation": 2, "flows": {"a": "1", "b": "2"}}
+    assert F.keycloak_flow_record(2, {"b": "2", "a": "1"}) == {
+        "generation": 2, "flows": {"a": "1", "b": "2"}, "signin_flow_ids": {}}
+    ids = {"admin": "i1", "staff": "i2"}
+    assert F.keycloak_flow_record(2, {"a": "1"}, ids)["signin_flow_ids"] == ids
 
 
 def test_only_unreferenced_old_versions_of_catena_flows_are_stale():
@@ -427,7 +431,36 @@ def test_the_converge_reads_both_versioned_flow_ids_and_fails_without_them():
 def test_dashboard_sync_gets_the_flow_ids():
     lines = [ln for ln in ENV_TEMPLATE.read_text().splitlines()
              if ln.startswith("KEYCLOAK_SIGNIN_FLOWS=")]
-    assert lines == ["KEYCLOAK_SIGNIN_FLOWS='{{ keycloak_signin_flows | default({}) | to_json }}'"]
+    assert lines == ["KEYCLOAK_SIGNIN_FLOWS='{{ _dashboard_sync_signin_flows | default({}) | to_json }}'"]
+
+
+def test_the_record_carries_the_flow_ids_and_a_run_without_the_realm_reads_them():
+    """infrastructure without the keycloak realm in its run takes the ids from
+    the record the realm unit wrote with its flow digests, never `{}`."""
+    record = _task("record the sign-in flows")["ansible.builtin.copy"]["content"]
+    assert "keycloak_flow_record(" in record and record.count("keycloak_signin_flows") == 1
+    infra = ROLE.parent / "infrastructure" / "tasks" / "dashboard_sync.yml"
+    tasks = yaml.safe_load(infra.read_text())
+    read = next(t for t in tasks if "record of the sign-in flows" in t.get("name", ""))
+    assert read["ansible.builtin.slurp"]["src"] == "{{ keycloak_flows_record }}"
+    assert read["when"] == "keycloak_signin_flows is not defined"
+    fact = next(t for t in tasks if "sign-in flow ids to write" in t.get("name", ""))
+    expr = fact["ansible.builtin.set_fact"]["_dashboard_sync_signin_flows"]
+    import jinja2
+
+    env = jinja2.Environment()
+    env.filters["b64decode"] = lambda s: base64.b64decode(s).decode()
+    env.filters["from_json"] = json.loads
+
+    def flows(**facts):
+        return yaml.safe_load(env.from_string(expr).render(**facts))
+
+    stored = base64.b64encode(json.dumps(
+        {"signin_flow_ids": {"admin": "a1", "staff": "s1"}}).encode()).decode()
+    assert flows(_dashboard_sync_flows_record={"content": stored}) == {"admin": "a1", "staff": "s1"}
+    assert flows(keycloak_signin_flows={"admin": "n", "staff": "m"},
+                 _dashboard_sync_flows_record={"content": stored}) == {"admin": "n", "staff": "m"}
+    assert flows(_dashboard_sync_flows_record={"content": ""}) == {}
 
 
 def test_the_attribute_name_is_the_one_the_listener_reads():

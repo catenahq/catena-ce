@@ -407,6 +407,13 @@
 # again now and the sign-in entries and routes follow in this converge
 # rather than on the next timer tick. restarted, not started: a start joins a
 # run that is already in flight and reports work done before the panel moved.
+# The infrastructure role says whether the reconciler is here; a run that did
+# not include it reads the unit file the payload installs.
+- name: "Catena-admin: is the dashboard-sync unit on the host"
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ dashboard_sync_unit }}.service"
+  register: _ca_dashboard_sync_unit
+
 - name: "Catena-admin: re-run dashboard-sync against the reconciled panel"
   ansible.builtin.systemd:
     name: catena-dashboard-sync.service
@@ -415,7 +422,7 @@
   when:
     - catena_admin_deploy_from_converge | bool
     - _ca_reconcile is changed
-    - _dashboard_sync_present | default(false) | bool
+    - _dashboard_sync_present | default(_ca_dashboard_sync_unit.stat.exists) | bool
 
 # Make the host match what the config store says about scheduling.
 #

@@ -1,0 +1,5 @@
+---
+# catena-apps resettle and catena-schedule apply read these store blocks
+# themselves while the role runs (tasks/deploy.yml), so the whole blocks are
+# inputs (helpers/change_set.py).
+store_blocks: [config, schedules]

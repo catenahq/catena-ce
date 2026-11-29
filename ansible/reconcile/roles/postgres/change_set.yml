@@ -1,0 +1,9 @@
+---
+# See reconcile/roles/traefik/change_set.yml: both feed the tier-1 render.
+with: [traefik]
+tail: [tier1_stack]
+
+# The service's desired state is computed by the engine from the image.
+queries:
+  - name: tier1-spec
+    argv: [/usr/local/bin/catena-tier1, spec, catena-postgres]

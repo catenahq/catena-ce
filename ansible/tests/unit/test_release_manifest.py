@@ -109,13 +109,28 @@ def test_the_action_list_comes_from_the_dispatch_fact(write_task):
     _catena_admin_actions_dispatch from the canonical catalog, and renders the
     host's allow-list and dispatch table from it -- so reading anything else
     here is a copy that drifts the first time somebody adds an action."""
-    content = write_task["ansible.builtin.copy"]["content"]
-    assert "_catena_admin_actions_dispatch" in content, content
-    assert "map(attribute='name')" in content, content
-    # A role skipped by tags leaves the fact undefined, and a converge that
-    # fails on an undefined variable at its very last task is a converge that
-    # threw away everything it did.
-    assert "default([])" in content, content
+    expr = write_task["vars"]["_actions"]
+    assert "_catena_admin_actions_dispatch" in expr, expr
+    assert "map(attribute='name')" in expr, expr
+    assert "'actions': _actions" in write_task["ansible.builtin.copy"]["content"]
+
+
+def _actions(write_task, **facts) -> list:
+    import jinja2
+
+    env = jinja2.Environment()
+    template = env.from_string(write_task["vars"]["_actions"])
+    return yaml.safe_load(template.render(**facts))
+
+
+def test_a_run_without_the_catena_admin_role_keeps_the_previous_actions(write_task):
+    """A run scoped to other roles leaves the fact undefined: the converge
+    does not fail at its last task, and does not record no actions either."""
+    dispatch = [{"name": "b"}, {"name": "a"}, {"name": ""}]
+    assert _actions(write_task, _catena_admin_actions_dispatch=dispatch,
+                    _prev={"actions": ["old"]}) == ["a", "b"]
+    assert _actions(write_task, _prev={"actions": ["x", "y"]}) == ["x", "y"]
+    assert _actions(write_task, _prev={}) == []
 
 
 def test_the_recorded_image_is_the_one_the_converge_ran(write_task):
