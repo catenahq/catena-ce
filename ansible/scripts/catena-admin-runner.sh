@@ -57,18 +57,29 @@ fi
 # While Catena updates itself, the gate decides which actions run: the reads, and
 # the actions that change nothing on the server. Without the marker there is no
 # update and nothing is asked, so a host whose catena-actions has no gate still
-# dispatches. With the marker, a gate that cannot answer refuses. The gate reads
-# PAYLOAD from the environment and never the session's stdin.
+# dispatches. With the marker, a gate that cannot answer refuses, unless no update
+# holds the update lock: the marker is then stale (the update ended without
+# removing it, and the gate that would clear it is missing or half installed), so
+# the marker is removed under the shared lock and the dispatch goes on. The gate
+# reads PAYLOAD from the environment and never the session's stdin.
 UPDATE_MODE_FILE=/var/lib/catena/update/mode
+UPDATE_MODE_LOCK=/var/lib/catena/update/mode.lock
 ACTIONS_GATE=/usr/local/bin/catena-actions
 if [ -e "$UPDATE_MODE_FILE" ]; then
     gate_rc=0
     "$ACTIONS_GATE" gate "$action" </dev/null >/dev/null || gate_rc=$?
-    if [ "$gate_rc" -ne 0 ]; then
-        if [ "$gate_rc" -ne 76 ]; then
-            echo "catena-admin-runner: '$action' is refused while Catena updates itself; the update check did not answer (status $gate_rc)" >&2
-        fi
+    if [ "$gate_rc" -eq 76 ]; then
         exit 76
+    fi
+    if [ "$gate_rc" -ne 0 ]; then
+        # A missing lock file means no update holds it; flock would create it
+        # with a mode the panel can open, so it is never created here.
+        if [ ! -e "$UPDATE_MODE_LOCK" ]; then
+            rm -f "$UPDATE_MODE_FILE"
+        elif ! flock -n -s "$UPDATE_MODE_LOCK" rm -f "$UPDATE_MODE_FILE" 2>/dev/null; then
+            echo "catena-admin-runner: '$action' is refused while Catena updates itself; the update check did not answer (status $gate_rc)" >&2
+            exit 76
+        fi
     fi
 fi
 

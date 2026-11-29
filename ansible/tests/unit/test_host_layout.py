@@ -166,6 +166,7 @@ FILE_LITERALS = (
     ("public_ports_summary", "playbooks/validate.yml"),
     ("install_logs", "install-host.sh"),
     ("update_mode", "scripts/catena-admin-runner.sh"),
+    ("update_mode_lock", "scripts/catena-admin-runner.sh"),
 )
 
 

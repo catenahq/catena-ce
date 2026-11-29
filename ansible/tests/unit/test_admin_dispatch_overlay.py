@@ -22,6 +22,7 @@ Run: uv run pytest tests/unit/test_admin_dispatch_overlay.py
 """
 from __future__ import annotations
 
+import fcntl
 import os
 import stat
 import subprocess
@@ -44,6 +45,7 @@ PAYLOAD_ENV = "CATENA_DISPATCH_PAYLOAD"
 # Where the runner sources its dispatch table; the environment cannot move it.
 FIXED_TABLE = "ACTIONS_FILE=/etc/catena/admin-actions"
 FIXED_MARKER = "UPDATE_MODE_FILE=/var/lib/catena/update/mode"
+FIXED_LOCK = "UPDATE_MODE_LOCK=/var/lib/catena/update/mode.lock"
 FIXED_GATE = "ACTIONS_GATE=/usr/local/bin/catena-actions"
 
 # One CE arm, enough to prove base-first precedence and that the table still
@@ -77,7 +79,9 @@ def dispatch(tmp_path):
     assert text.count(FIXED_TABLE) == 1
     marker = tmp_path / "update-mode"
     gate = tmp_path / "catena-actions"
+    lock = tmp_path / "update-mode.lock"
     for fixed, moved in ((FIXED_MARKER, f"UPDATE_MODE_FILE={marker}"),
+                         (FIXED_LOCK, f"UPDATE_MODE_LOCK={lock}"),
                          (FIXED_GATE, f"ACTIONS_GATE={gate}")):
         assert text.count(fixed) == 1
         text = text.replace(fixed, moved)
@@ -98,6 +102,7 @@ def dispatch(tmp_path):
     run.runner = runner  # type: ignore[attr-defined]
     run.marker = marker  # type: ignore[attr-defined]
     run.gate = gate  # type: ignore[attr-defined]
+    run.lock = lock  # type: ignore[attr-defined]
     run.gate_log = tmp_path / "gate.log"  # type: ignore[attr-defined]
     return run
 
@@ -420,8 +425,18 @@ def test_a_refusing_gate_exits_76_and_nothing_runs(dispatch):
     assert r.stdout == "", "the gate's own output reached the caller"
 
 
-def test_a_gate_that_cannot_answer_refuses(dispatch):
+@pytest.fixture
+def live_update(dispatch):
+    """An update that holds the lock, as the engine does while it runs."""
+    dispatch.lock.write_text("")
+    fd = os.open(dispatch.lock, os.O_RDWR)
+    fcntl.flock(fd, fcntl.LOCK_EX)
     dispatch.marker.write_text("{}")
+    yield
+    os.close(fd)
+
+
+def test_a_gate_that_cannot_answer_refuses_while_an_update_holds_the_lock(dispatch, live_update):
     r = dispatch("disk-usage")
     assert r.returncode == 76, "a missing gate must refuse"
     assert r.stdout == ""
@@ -431,6 +446,42 @@ def test_a_gate_that_cannot_answer_refuses(dispatch):
         assert r.returncode == 76, rc
         assert r.stdout == ""
         assert f"status {rc}" in r.stderr
+    assert dispatch.marker.exists(), "a live update's marker was removed"
+
+
+def test_a_stale_marker_and_a_missing_gate_dispatches_and_removes_the_marker(dispatch):
+    dispatch.lock.write_text("")
+    dispatch.marker.write_text("{}")
+    r = dispatch("disk-usage")
+    assert r.returncode == 0 and "CE-WON" in r.stdout, r.stderr
+    assert not dispatch.marker.exists()
+
+
+def test_a_stale_marker_and_a_gate_that_fails_dispatches_and_removes_the_marker(dispatch):
+    dispatch.lock.write_text("")
+    dispatch.marker.write_text("{}")
+    _stub_gate(dispatch, 2)
+    r = dispatch("disk-usage")
+    assert r.returncode == 0 and "CE-WON" in r.stdout, r.stderr
+    assert not dispatch.marker.exists()
+
+
+def test_a_marker_with_no_lock_file_is_stale_too(dispatch):
+    """No lock file means no engine ever held one for this marker: the marker goes,
+    and the runner never creates the lock file the panel could then open."""
+    dispatch.marker.write_text("{}")
+    r = dispatch("disk-usage")
+    assert r.returncode == 0 and "CE-WON" in r.stdout, r.stderr
+    assert not dispatch.marker.exists()
+    assert not dispatch.lock.exists()
+
+
+def test_a_refusing_gate_never_clears_the_marker(dispatch):
+    dispatch.lock.write_text("")
+    dispatch.marker.write_text("{}")
+    _stub_gate(dispatch, 76)
+    assert dispatch("backup-now").returncode == 76
+    assert dispatch.marker.exists()
 
 
 def test_the_proof_answers_while_updating_with_a_failing_gate(dispatch):
