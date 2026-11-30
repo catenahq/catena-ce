@@ -1,7 +1,7 @@
 """Every script finds an application's container through one lookup.
 
-catena-container resolves <app> <service> by the swarm service name every task
-container carries, `com.docker.swarm.service.name=<app>_<service>`.
+catena-container matches local running, service-labelled containers to the
+tasks Swarm wants running.
 
 Run: uv run pytest tests/unit/test_catena_container_lookup.py
 """
@@ -20,19 +20,53 @@ CALLERS = sorted(path for path in SCRIPTS.glob("*.sh") if path != LOOKUP)
 
 def _run(tmp_path: Path, docker_body: str, *args: str) -> subprocess.CompletedProcess:
     fake = tmp_path / "docker"
-    fake.write_text(f"#!/bin/bash\nprintf '%s\\n' \"$@\" > {tmp_path}/argv\n{docker_body}\n")
+    fake.write_text(f'#!/bin/bash\nprintf \'%s\\n\' "$@" > "{tmp_path}/argv-$1"\n{docker_body}\n')
     fake.chmod(0o755)
     env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
     return subprocess.run(["bash", str(LOOKUP), *args], env=env,
                           capture_output=True, text=True, check=False)
 
 
-def test_it_asks_for_the_swarm_service_and_prints_the_first_container(tmp_path: Path) -> None:
-    out = _run(tmp_path, "printf 'nc_app.1.a\\nnc_app.2.b\\n'", "catena-nextcloud", "app")
-    assert (out.returncode, out.stdout) == (0, "nc_app.1.a\n")
-    argv = (tmp_path / "argv").read_text().splitlines()
-    assert "label=com.docker.swarm.service.name=catena-nextcloud_app" in argv
-    assert "status=running" in argv
+def test_it_selects_the_desired_task_over_an_orphan(tmp_path: Path) -> None:
+    out = _run(tmp_path, """if [ "$1" = ps ]; then
+  printf 'test_app.1.orphan\\ntest_app.1.live\\n'
+else
+  printf 'test_app.1.live\\n'
+fi""", "test", "app")
+    assert (out.returncode, out.stdout) == (0, "test_app.1.live\n")
+    assert (tmp_path / "argv-ps").read_text().splitlines() == [
+        "ps", "--filter", "label=com.docker.swarm.service.name=test_app",
+        "--filter", "status=running", "--format", "{{.Names}}",
+    ]
+    assert (tmp_path / "argv-service").read_text().splitlines() == [
+        "service", "ps", "test_app", "--no-trunc", "--filter",
+        "desired-state=running", "--format", "{{.Name}}.{{.ID}}",
+    ]
+
+
+def test_failed_service_query_is_not_absent(tmp_path: Path) -> None:
+    out = _run(tmp_path, 'if [ "$1" = ps ]; then printf "orphan\\n"; else exit 1; fi',
+               "--service", "catena-postgres")
+    assert out.returncode == 2
+    assert "docker service ps failed" in out.stderr
+
+
+def test_only_orphan_is_absent(tmp_path: Path) -> None:
+    out = _run(tmp_path, 'if [ "$1" = ps ]; then printf "orphan\\n"; else printf "live\\n"; fi',
+               "--service", "catena-postgres")
+    assert (out.returncode, out.stdout.strip()) == (0, "")
+
+
+def test_standalone_service_resolves_again_after_task_replacement(tmp_path: Path) -> None:
+    for live, orphan in (("old", "new"), ("new", "old")):
+        out = _run(tmp_path, f"""if [ "$1" = ps ]; then
+  printf 'catena-postgres.1.{orphan}\\ncatena-postgres.1.{live}\\n'
+elif [ "$2" = ps ] && [ "$3" = catena-postgres ]; then
+  printf 'catena-postgres.1.{live}\\n'
+else
+  exit 1
+fi""", "--service", "catena-postgres")
+        assert (out.returncode, out.stdout) == (0, f"catena-postgres.1.{live}\n")
 
 
 def test_not_running_prints_nothing(tmp_path: Path) -> None:
