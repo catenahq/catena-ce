@@ -308,12 +308,12 @@ def test_the_slurp_runs_before_the_write(post_tasks):
     assert read < write, f"read at {read}, write at {write}"
 
 
-def test_the_manifest_records_the_role_hashes_and_keeps_the_previous_when_unreadable(write_task):
-    assert "'role_hashes': _role_hashes" in write_task["ansible.builtin.copy"]["content"]
-    assert "_prev.role_hashes" in write_task["vars"]["_role_hashes"]
-
-
-def test_the_prune_waits_while_the_update_marker_stands():
+def test_the_prune_runs_in_every_converge_whatever_the_update_marker():
     tail = yaml.safe_load((ANSIBLE / "playbooks" / "tasks" / "converge_tail.yml").read_text())
     prune = next(t for t in tail if t.get("name", "").startswith("Prune: remove"))
-    assert prune["when"] == "not _prune_update_marker.stat.exists"
+    assert "when" not in prune
+    assert not [t for t in tail if "update/mode" in str(t)]
+
+
+def test_the_manifest_records_no_role_hashes(write_task):
+    assert "role_hashes" not in write_task["ansible.builtin.copy"]["content"]

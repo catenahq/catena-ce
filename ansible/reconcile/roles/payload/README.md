@@ -62,16 +62,21 @@ runs, by digest. This role installs the engines from it, and
 `reconcile/roles/catena-admin` reconciles the panel's service to the same image
 several roles later.
 
-`install-ee-payload.sh` installs binaries, python lib modules, dispatch
-drop-ins and systemd units, and does NOT enable any unit. Enabling is the
-`catena-daily` engine's job, which keeps install and activate two separate
-observable steps.
+`install-ee-payload.sh` copies the payload into its own release folder,
+`/usr/local/lib/catena-releases/<id>/`, named by a hash of its content, then
+switches the host to it: `/usr/local/bin/catena-*` and
+`/usr/local/lib/catena/*` are links through
+`/usr/local/lib/catena-releases/current`, which one rename points at the new
+folder. It copies the dispatch drop-ins and systemd units, and does NOT enable
+any unit. Enabling is the `catena-daily` engine's job, which keeps install and
+activate two separate observable steps.
 
 ## The stage directory
 
 Root runs the installer, and the installer installs whatever the tree holds:
-binaries into `/usr/local/bin`, units into `/etc/systemd/system`, and dispatch
-drop-ins into `/etc/catena/admin-actions.d`, which the root dispatcher sources.
+the engines root runs through `/usr/local/bin`, units into
+`/etc/systemd/system`, and dispatch drop-ins into
+`/etc/catena/admin-actions.d`, which the root dispatcher sources.
 So the tree comes out of the digest-checked image, as root, into a directory
 only root writes. The panel is built with no root and no docker socket so that
 a compromise of it does not become host root; a tree it could write would hand
