@@ -31,7 +31,7 @@ ROLE = ANSIBLE / "reconcile" / "roles" / "keycloak"
 IMPORT = ROLE / "tasks" / "_config_cli_import.yml"
 DEFAULTS = ROLE / "defaults" / "main.yml"
 
-RELEASE = "6.5.1"
+RELEASE = "6.6.0"
 MANAGED = (
     "required-action", "group", "sub-group", "client-scope", "scope-mapping",
     "client-scope-mapping", "component", "sub-component", "authentication-flow",
