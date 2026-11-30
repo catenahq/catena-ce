@@ -32,7 +32,7 @@ from pathlib import Path
 ANSIBLE = Path(__file__).resolve().parents[2]
 
 # Vendored collections carry their own examples; never our code.
-_SKIP_PARTS = (".collections", "ansible_collections", ".git", "node_modules")
+_SKIP_PARTS = (".collections", "ansible_collections", ".git", ".venv", "node_modules")
 
 _COMPOSE_LABEL = re.compile(r"label=com\.docker\.compose\.\w+")
 # `docker ps --filter name=<x>` -- matching a container by name shape.
@@ -97,8 +97,8 @@ def _logical_lines(text: str) -> list[tuple[int, str]]:
         stripped = raw.strip()
         if first is None:
             first = number
-        if stripped.endswith("\\"):
-            parts.append(stripped[:-1].rstrip())
+        if stripped.endswith(("\\", "|")):
+            parts.append(stripped.removesuffix("\\").rstrip())
             continue
         parts.append(stripped)
         joined.append((first, " ".join(parts)))
@@ -124,7 +124,7 @@ def test_no_task_picks_the_first_docker_ps_result():
         if path.suffix not in (".yml", ".yaml"):
             continue
         for number, command in _logical_lines(path.read_text()):
-            if re.search(r"\bdocker\s+ps\b.*\|.*\bhead\s+-n\s*1\b", command):
+            if re.search(r"\bdocker\s+ps\b.*\|\s*head\s+(?:-n\s*|--lines[=\s]+|-)1\b", command):
                 offenders.append(f"{path.relative_to(ANSIBLE)}:{number}")
     assert not offenders, "Use catena-container instead:\n" + "\n".join(offenders)
 

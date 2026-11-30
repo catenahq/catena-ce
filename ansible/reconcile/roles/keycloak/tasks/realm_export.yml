@@ -41,7 +41,6 @@
     executable: /bin/bash
   register: _kc_export_server_ct
   changed_when: false
-  failed_when: false
 
 - name: "Keycloak realm export: skip when no running server container"
   ansible.builtin.debug:
