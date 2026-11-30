@@ -367,8 +367,8 @@ time. Debian's unattended-upgrades applies the operating system packages.
 | Every server can run a backup by hand, whatever schedule the backup has | `bench:ce_backup_deferred#stage-2-backup-now-overrides` |
 | Every server can run the updates, a converge and a restart by hand | **no bench yet** |
 | Updating Catena from the dashboard downloads and checks the new version while the server keeps running the current one unchanged | **no bench yet** |
-| An update of Catena switches the server's programs to the new version in one step | **no bench yet** |
-| An update of Catena whose switch or checks fail puts the previous version back by itself, with its whole configuration | **no bench yet** |
+| An update of Catena switches the server's programs to the new version in one step | `bench:catena_admin_self_update#stage-2-self-update` |
+| An update of Catena whose switch or checks fail puts the previous version back by itself, with its whole configuration | `bench:catena_admin_self_update#stage-5-failed-converge-puts-it-back` |
 | An update of Catena that passed its checks is kept, whatever fails while it cleans up the previous version | **no bench yet** |
 | An update of Catena judges only the services it moved: an application a person stopped meanwhile does not make it put the previous version back | **no bench yet** |
 | While Catena updates itself, the dashboard shows the version it is updating from and the version it is updating to, until the update is kept | **no bench yet** |
