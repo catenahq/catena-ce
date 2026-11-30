@@ -47,9 +47,10 @@
 # --- Files the host-side dispatcher consumes ------------------------
 
 - name: "Catalog: action allow-list ({{ catena_admin_allowed_actions_path }})"
-  # Documentation / audit artifact. The dispatcher's case block (below)
-  # is the actual enforcement point; both are rendered from the same
-  # merged list so they cannot drift.
+  # What the host's update-mode gate reads for these names while Catena
+  # updates itself. The dispatcher's case block stays the dispatch's
+  # enforcement point; both are rendered from the same merged list so they
+  # cannot drift.
   ansible.builtin.template:
     src: admin-allowed.yaml.j2
     dest: "{{ catena_admin_allowed_actions_path }}"

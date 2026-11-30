@@ -28,8 +28,9 @@ TIER-1 SWARM SERVICE, with the argv rendered by
   [../../../tests/unit/test_converge_dispatch_table.py](../../../tests/unit/test_converge_dispatch_table.py).
 - Renders the catalog the Go shell reads at runtime
   (`/etc/catena/admin-actions.yml`) from the same source, plus the
-  parallel YAML allow-list at `/etc/catena/admin-allowed.yaml`
-  (documentation + audit artifact).
+  parallel YAML list at `/etc/catena/admin-allowed.yaml`, which the host's
+  update-mode gate reads for these names. Every catalog entry carries
+  `during_update: allowed|refused`.
 - Deploys against the bind-mount targets the service
   ([../../../playbooks/filter_plugins/catena_admin_service.py](../../../playbooks/filter_plugins/catena_admin_service.py))
   expects: `/etc/catena/admin-ssh/`, `/etc/catena/admin-actions.yml`,

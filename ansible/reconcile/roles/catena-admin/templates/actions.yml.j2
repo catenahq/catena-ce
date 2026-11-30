@@ -5,8 +5,8 @@
 #   1. The button (title + optional argument form) that the tab
 #      holding the action shows, read by the Go shell at runtime from
 #      /etc/catena/admin-actions.yml.
-#   2. The host-side allow-list at /etc/catena/admin-allowed.yaml
-#      (documentation + audit artifact).
+#   2. The host-side list at /etc/catena/admin-allowed.yaml, which the
+#      host's update-mode gate reads for these names.
 #   3. The bash dispatch table at /etc/catena/admin-actions the host
 #      runner sources to execute each action's `shell:` command.
 #
@@ -16,12 +16,16 @@
 # shell merges plugin Actions() into this catalog), so such a button cannot
 # appear without an active license. Community = manual tag swap.
 #
+# `during_update` is required on every entry: `allowed` runs while Catena
+# updates itself (the action changes nothing on the server), `refused` does not.
+#
 # Action names are stable identifiers; admin-allowed.yaml keys off them.
 # Bilingual `title_fr` falls back to `title` when missing.
 
 actions:
   # ─── Backups ─────────────────────────────────────────────────────────
   - name: backup-now
+    during_update: refused
     title: "Trigger backup now"
     title_fr: "Lancer une sauvegarde"
     timeout: 10
@@ -32,6 +36,7 @@ actions:
     shell: "systemctl start --no-block catena-backup.service && echo 'Backup triggered (running in background). Follow progress with the Tail-last-backup-log button, or: journalctl -u catena-backup.service -f'"
 
   - name: backup-coverage-check
+    during_update: allowed
     title: "Check backup coverage"
     title_fr: "Vérifier la couverture des sauvegardes"
     timeout: 30
@@ -43,6 +48,7 @@ actions:
     shell: "/usr/local/bin/catena-backup-coverage"
 
   - name: backup-log-tail
+    during_update: allowed
     title: "Tail last backup log"
     title_fr: "Dernier journal de sauvegarde"
     timeout: 5
@@ -56,18 +62,21 @@ actions:
   # after 1h so a forgotten browse session does not leave a FUSE mount
   # behind.
   - name: restic-mount-browse
+    during_update: refused
     title: "Browse past snapshots (read-only)"
     title_fr: "Parcourir les snapshots passés (lecture seule)"
     timeout: 30
     shell: "/usr/local/bin/catena-restic-mount"
 
   - name: restic-unmount-browse
+    during_update: refused
     title: "Unmount snapshot browser"
     title_fr: "Démonter le navigateur de snapshots"
     timeout: 30
     shell: "/usr/local/bin/catena-restic-unmount"
 
   - name: restic-browse-status
+    during_update: allowed
     title: "Snapshot browser -- status"
     title_fr: "Navigateur de snapshots -- état"
     timeout: 10
@@ -75,6 +84,7 @@ actions:
 
   # ─── Ops ─────────────────────────────────────────────────────────────
   - name: cloudflared-restart
+    during_update: refused
     title: "Restart cloudflared"
     title_fr: "Redémarrer cloudflared"
     timeout: 30
@@ -92,6 +102,7 @@ actions:
       exit $rc
 
   - name: disk-usage
+    during_update: allowed
     title: "Disk breakdown"
     title_fr: "Utilisation du disque"
     timeout: 15
@@ -102,6 +113,7 @@ actions:
     shell: "echo '=== filesystems ==='; df -h / /srv/catena 2>/dev/null; echo; echo '=== docker (images, containers, volumes, build cache) ==='; docker system df -v 2>/dev/null; echo; echo '=== top dirs in /srv/catena ==='; du -sh /srv/catena/*/ 2>/dev/null | sort -hr | head -15"
 
   - name: apt-upgradable
+    during_update: allowed
     title: "Pending apt updates"
     title_fr: "Mises à jour apt en attente"
     timeout: 30
@@ -112,12 +124,14 @@ actions:
     shell: "out=$(apt list --upgradable 2>/dev/null | tail -n +2); if [ -z \"$out\" ]; then echo 'All packages up to date.'; else printf '%s\\n' \"$out\"; fi"
 
   - name: apt-upgrade-log
+    during_update: allowed
     title: "Recent auto-upgrade log"
     title_fr: "Journal des mises à jour auto"
     timeout: 10
     shell: 'tail -n 200 /var/log/unattended-upgrades/unattended-upgrades.log 2>/dev/null || echo "(no log yet -- unattended-upgrades has not run on this host)"'
 
   - name: sync-all
+    during_update: refused
     title: "Sync all apps"
     title_fr: "Synchroniser toutes les apps"
     timeout: 90
@@ -177,6 +191,7 @@ actions:
   # Renders in the Downloads card of This server's backups, alongside the
   # download list of the artifacts it produces.
   - name: snapshot-export
+    during_update: refused
     title: "Export latest snapshot (tar.gz)"
     title_fr: "Exporter le dernier snapshot (tar.gz)"
     # Export can take 1-15 minutes on a multi-GB repo (restic dump walks

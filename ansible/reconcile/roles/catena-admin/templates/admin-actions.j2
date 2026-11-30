@@ -35,9 +35,10 @@
 # input the panel controls, and the set of inputs root will accept is a
 # converge-owned decision.
 #
-# {{ catena_admin_allowed_actions_path }} lists the converge's names only. It is
-# a documentation and audit artifact, not an enforcement point (the case
-# statement is), and it does not see overlay names.
+# {{ catena_admin_allowed_actions_path }} lists the converge's names only, each with
+# what it may do while Catena updates itself; the host's update-mode gate reads
+# it and does not see overlay names. The case statement stays the dispatch's
+# enforcement point.
 
 # catena_admin_dispatch_overlay tries each payload drop-in, in order, and
 # returns 127 when none of them carries the name.

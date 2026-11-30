@@ -165,6 +165,8 @@ FILE_LITERALS = (
     ("traefik_dynamic", "reconcile/roles/infrastructure/tasks/validate.yml"),
     ("public_ports_summary", "playbooks/validate.yml"),
     ("install_logs", "install-host.sh"),
+    ("update_mode", "scripts/catena-admin-runner.sh"),
+    ("update_mode_lock", "scripts/catena-admin-runner.sh"),
 )
 
 
