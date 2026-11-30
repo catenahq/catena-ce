@@ -4,8 +4,9 @@
 # The engines (catena-cloudflared-sync, catena-recovery, catena-schedule,
 # catena-daily, the lane scripts, the systemd units, the dispatch drop-ins)
 # are Go binaries built into the PUBLIC catena-admin image. This role extracts
-# them from that image and installs them to /usr/local/bin -- WITHOUT deploying
-# the container.
+# them from that image into a release folder under /usr/local/lib/catena-releases,
+# named by the content of the payload, and links /usr/local/bin and
+# /usr/local/lib/catena to the files in it -- WITHOUT deploying the container.
 #
 # It runs immediately after bootstrap/roles/docker, because
 # reconcile/roles/cloudflare_tunnel dispatches catena-cloudflared-sync: engines
