@@ -369,11 +369,9 @@ time. Debian's unattended-upgrades applies the operating system packages.
 | Updating Catena from the dashboard downloads and checks the new version while the server keeps running the current one unchanged | **no bench yet** |
 | An update of Catena switches the server's programs to the new version in one step | **no bench yet** |
 | An update of Catena whose switch or checks fail puts the previous version back by itself, with its whole configuration | **no bench yet** |
-| An update of Catena that passed its checks is kept: a failure while it cleans up the previous version is finished at the next start of the server or the next update | **no bench yet** |
-| A restart of the server during an update of Catena that had not passed its checks puts the previous version back at boot | **no bench yet** |
-| A restart of the server during the clean-up of a kept update of Catena finishes the clean-up at boot | **no bench yet** |
+| An update of Catena that passed its checks is kept, whatever fails while it cleans up the previous version | **no bench yet** |
 | An update of Catena judges only the services it moved: an application a person stopped meanwhile does not make it put the previous version back | **no bench yet** |
-| While Catena updates itself, the dashboard shows the version the server runs and the version it is updating to, until the update is kept | **no bench yet** |
+| While Catena updates itself, the dashboard shows the version it is updating from and the version it is updating to, until the update is kept | **no bench yet** |
 | While Catena updates itself, the dashboard and the server refuse every action that changes the server and say an update is under way, whether the action comes from the dashboard or from a request sent straight to the server; signing in, reading pages and the actions that change nothing keep working | `bench:panel_update_mode#stage-2-allowed-commands-answer`, `bench:panel_update_mode#stage-3-refused-commands-are-refused-by-the-panel`, `bench:panel_update_mode#stage-4-forged-requests-are-refused-by-the-host` |
 | An update of Catena that stops without finishing leaves the dashboard and the server accepting changes again | `bench:panel_update_mode#stage-6-a-killed-update-leaves-no-update-mode` |
 | An update of Catena refuses to apply a release tree whose files differ from what the release image recorded, whether a file was changed, added or removed, or is owned or writable by another account | `bench:update_from_previous_release#stage-5-another-tree-is-refused` |
