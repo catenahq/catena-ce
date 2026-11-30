@@ -34,6 +34,7 @@ Usage:
   tree_hash.py --files <tree root>    the shipped paths, NUL-separated
   tree_hash.py --verify [--private] <tree root>
                                       the first form, after the checks above
+  tree_hash.py --roles <tree root>    {"<reconcile role>": <hash of its files>}
 """
 from __future__ import annotations
 
@@ -51,6 +52,7 @@ NOT_SHIPPED = "ansible/tests/"
 RECORD = "VENDOR.json"
 NOT_HASHED = ("ansible/inventory/onbox",)
 BYTECODE_DIR = "__pycache__"
+ROLES_DIR = "ansible/reconcile/roles"
 
 
 def shipped_files(root: Path) -> list[str]:
@@ -135,11 +137,29 @@ def verify(root: Path, owner: int | None = None, private: bool = False) -> dict[
     return named
 
 
+def role_hashes(root: Path) -> dict[str, str]:
+    """One input hash per reconcile role: the hash of the files under the
+    role's directory, in the line format of the tree hash."""
+    if (root / ".git").exists():
+        files = shipped_files(root)
+    else:
+        files = sorted(p.relative_to(root).as_posix()
+                       for p in (root / SHIPPED).rglob("*")
+                       if p.is_file() and not not_hashed(p.relative_to(root).as_posix()))
+    out: dict[str, list[str]] = {}
+    for rel in files:
+        parts = rel.split("/")
+        if len(parts) > 4 and rel.startswith(ROLES_DIR + "/") and not not_hashed(rel):
+            out.setdefault(parts[3], []).append(rel)
+    return {role: content_hash(root, paths) for role, paths in sorted(out.items())}
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--sha256", action="store_true")
     mode.add_argument("--files", action="store_true")
+    mode.add_argument("--roles", action="store_true")
     mode.add_argument("--verify", action="store_true")
     ap.add_argument("--private", action="store_true",
                     help="with --verify: the root directory must be 0700")
@@ -150,6 +170,8 @@ def main(argv: list[str]) -> int:
     try:
         if args.verify:
             print(json.dumps(verify(args.root, private=args.private)))
+        elif args.roles:
+            print(json.dumps(role_hashes(args.root)))
         elif args.files:
             sys.stdout.write("".join(p + "\0" for p in shipped_files(args.root)))
         elif args.sha256:

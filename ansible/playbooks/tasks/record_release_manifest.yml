@@ -42,6 +42,16 @@
   register: _release_prev
   failed_when: false
 
+# The input hash of each reconcile role in the tree this converge ran, named by
+# the one module that names a tree. A lookup, so it runs where the tree is.
+# Not load-bearing: a tree it cannot read leaves the previous record standing.
+- name: "Release: hash the reconcile roles of this tree"
+  ansible.builtin.set_fact:
+    _release_role_hashes_raw: >-
+      {{ lookup('pipe', ansible_playbook_python | quote ~ ' '
+         ~ (playbook_dir ~ '/../helpers/tree_hash.py') | quote ~ ' --roles '
+         ~ (playbook_dir ~ '/../..') | quote, errors='ignore') }}
+
 - name: "Release: record what this converge delivered"
   vars:
     _prev_raw: >-
@@ -65,6 +75,10 @@
       {{ (_catena_admin_actions_dispatch | map(attribute='name') | select | sort | list)
          if (_catena_admin_actions_dispatch is defined)
          else (_prev.actions | default([])) }}
+    _role_hashes: >-
+      {{ (_release_role_hashes_raw | from_json)
+         if (_release_role_hashes_raw | default('') | trim).startswith('{')
+         else (_prev.role_hashes | default({})) }}
   ansible.builtin.copy:
     dest: "{{ catena_release_manifest_path }}"
     owner: root
@@ -80,6 +94,7 @@
            'payload_image_id': (_release_payload_marker.content | default('') | b64decode | trim),
            'actions': _actions,
            'payload_actions': (_prev.payload_actions | default([])),
+           'role_hashes': _role_hashes,
          } | to_nice_json }}
   # `converged_at` moves on every converge, so `copy` would report this changed
   # every time -- and a converge that always reports a change is one nobody can

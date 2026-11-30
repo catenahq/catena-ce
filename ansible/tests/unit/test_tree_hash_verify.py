@@ -147,3 +147,12 @@ def test_the_command_line_prints_the_name_or_fails_with_a_message(staged, capsys
     (staged / "ansible" / "ansible.cfg").write_text("changed\n")
     assert tree_hash.main(["--verify", str(staged)]) == 1
     assert "cannot verify the tree" in capsys.readouterr().err
+
+
+def test_roles_names_one_hash_per_reconcile_role_and_moves_with_its_files(staged, capsys):
+    assert tree_hash.main(["--roles", str(staged)]) == 0
+    before = json.loads(capsys.readouterr().out)
+    assert list(before) == ["r"]
+    (staged / "ansible" / "reconcile" / "roles" / "r" / "tasks" / "main.yml").write_text("---\n- x: 1\n")
+    assert tree_hash.main(["--roles", str(staged)]) == 0
+    assert json.loads(capsys.readouterr().out)["r"] != before["r"]
