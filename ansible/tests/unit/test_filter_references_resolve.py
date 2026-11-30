@@ -119,4 +119,4 @@ def test_the_plugin_dir_actually_registered_something():
     """A guard on the guard: if importing the plugins silently produced an
     empty set, the check above would pass against builtins alone and prove
     nothing."""
-    assert "swarm_container_regex" in _registered()
+    assert "bootstrap_drift" in _registered()
