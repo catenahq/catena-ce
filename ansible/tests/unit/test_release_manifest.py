@@ -306,3 +306,14 @@ def test_the_slurp_runs_before_the_write(post_tasks):
                 if n.startswith("Release: read the payload"))
     write = next(i for i, n in enumerate(names) if n.startswith("Release: record"))
     assert read < write, f"read at {read}, write at {write}"
+
+
+def test_the_manifest_records_the_role_hashes_and_keeps_the_previous_when_unreadable(write_task):
+    assert "'role_hashes': _role_hashes" in write_task["ansible.builtin.copy"]["content"]
+    assert "_prev.role_hashes" in write_task["vars"]["_role_hashes"]
+
+
+def test_the_prune_waits_while_the_update_marker_stands():
+    tail = yaml.safe_load((ANSIBLE / "playbooks" / "tasks" / "converge_tail.yml").read_text())
+    prune = next(t for t in tail if t.get("name", "").startswith("Prune: remove"))
+    assert prune["when"] == "not _prune_update_marker.stat.exists"
