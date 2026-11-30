@@ -1244,7 +1244,7 @@
 - name: "Keycloak realm: record the sign-in flows"
   ansible.builtin.copy:
     dest: "{{ keycloak_flows_record }}"
-    content: "{{ keycloak_flow_generation | keycloak_flow_record(_kc_flow_executions.stdout | keycloak_flow_digests) | to_nice_json }}\n"
+    content: "{{ keycloak_flow_generation | keycloak_flow_record(_kc_flow_executions.stdout | keycloak_flow_digests, keycloak_signin_flows) | to_nice_json }}\n"
     owner: root
     group: root
     mode: "0644"

@@ -229,9 +229,12 @@ def keycloak_flow_generation(record, observed):
     return generation
 
 
-def keycloak_flow_record(generation, observed):
-    """The record the converge writes after a successful import."""
-    return {"generation": int(generation), "flows": dict(sorted(observed.items()))}
+def keycloak_flow_record(generation, observed, signin_flow_ids=None):
+    """The record the converge writes after a successful import: the
+    generation, each flow's digest, and the ids of the two sign-in flows a run
+    that skips the realm hands to dashboard-sync."""
+    return {"generation": int(generation), "flows": dict(sorted(observed.items())),
+            "signin_flow_ids": dict(signin_flow_ids or {})}
 
 
 def keycloak_flow_stale(listing, build):

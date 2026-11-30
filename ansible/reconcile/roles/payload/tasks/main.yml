@@ -159,12 +159,14 @@
           register: _payload_record_raw
 
         # A lookup, so it runs where ansible-playbook and the tree it runs are.
+        # --verify hashes a staged tree's files, so a staged file that differs
+        # from the image's record fails here instead of matching it.
         - name: "Payload: name the tree this converge runs, and the image's"
           ansible.builtin.set_fact:
             _payload_tree: >-
               {{ lookup('pipe', ansible_playbook_python | quote ~ ' '
-                 ~ (catena_payload_tree_root ~ '/ansible/helpers/tree_hash.py') | quote ~ ' '
-                 ~ catena_payload_tree_root | quote) | from_json }}
+                 ~ (catena_payload_tree_root ~ '/ansible/helpers/tree_hash.py') | quote
+                 ~ ' --verify ' ~ catena_payload_tree_root | quote) | from_json }}
             _payload_record: "{{ _payload_record_raw.content | b64decode | from_json }}"
 
         - name: "Payload: the tree and the image are not one version -- refusing to install"

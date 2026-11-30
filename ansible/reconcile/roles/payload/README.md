@@ -38,7 +38,9 @@ exists.
 5. Refuses, before anything is copied out or run, an image built from another
    catena-ce tree than the one running this converge: it compares the hash the
    image records in `/usr/local/share/catena-ce/VENDOR.json` with this tree's,
-   both named by `helpers/tree_hash.py`. Engines under another version's roles
+   both named by `helpers/tree_hash.py`; a staged tree is named by hashing its
+   files (`--verify`), so a file changed after staging is refused too. Engines
+   under another version's roles
    leave a file one version hands to the other with no owner.
 6. Resolves the image ID and compares it with `/etc/catena/.payload-image`.
    Equal means the installed engines already came from this image and the role

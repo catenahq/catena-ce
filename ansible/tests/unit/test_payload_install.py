@@ -347,6 +347,7 @@ def test_both_sides_are_named_by_the_one_helper_and_an_unrecorded_image_is_refus
     flat = _flatten(_tasks())
     name = flat[_index_of(flat, "name the tree this converge runs")]
     assert "helpers/tree_hash.py" in name["ansible.builtin.set_fact"]["_payload_tree"]
+    assert "--verify" in name["ansible.builtin.set_fact"]["_payload_tree"]
     refuse = flat[_index_of(flat, "not one version -- refusing")]
     cond = " ".join(str(c) for c in _as_list(refuse.get("when")))
     assert "_payload_record.tree_sha256 | default('', true) | length == 0" in cond

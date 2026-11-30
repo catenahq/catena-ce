@@ -59,6 +59,12 @@
     _ce: >-
       {{ catena_version | default('', true)
          or (_prev.catena_ce_version | default('')) }}
+    # A run scoped to other roles never ran the catena-admin role that builds
+    # the table, so the previous manifest's list stands, as payload_actions does.
+    _actions: >-
+      {{ (_catena_admin_actions_dispatch | map(attribute='name') | select | sort | list)
+         if (_catena_admin_actions_dispatch is defined)
+         else (_prev.actions | default([])) }}
   ansible.builtin.copy:
     dest: "{{ catena_release_manifest_path }}"
     owner: root
@@ -72,8 +78,7 @@
            'catena_ce_version': _ce,
            'catena_admin_image': catena_admin_image,
            'payload_image_id': (_release_payload_marker.content | default('') | b64decode | trim),
-           'actions': (_catena_admin_actions_dispatch | default([]))
-                      | map(attribute='name') | select | sort | list,
+           'actions': _actions,
            'payload_actions': (_prev.payload_actions | default([])),
          } | to_nice_json }}
   # `converged_at` moves on every converge, so `copy` would report this changed

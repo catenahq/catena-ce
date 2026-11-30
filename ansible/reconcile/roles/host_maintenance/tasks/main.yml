@@ -142,6 +142,12 @@
           applying Tailscale updates until Tailscale rotates its key; the next
           converge fetches again.
 
+    # The run goes on, and the ledger leaves this unit unrecorded so that the
+    # next run selects it again.
+    - name: "Host: leave this run's record of the unit incomplete"
+      ansible.builtin.set_fact:
+        catena_unit_incomplete: host_maintenance
+
 # needrestart runs after every apt operation, unattended-upgrades' included.
 # Automatic mode restarts the host services left running on a library the
 # upgrade replaced; its default lists them and restarts nothing when nobody is
