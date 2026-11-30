@@ -198,7 +198,7 @@
         - name: "Payload: engines already installed from this image"
           ansible.builtin.debug:
             msg: >-
-              /usr/local/bin already carries the engines from
+              /usr/local/bin already links to the engines from
               {{ _payload_image_id.stdout | trim }} -- nothing to install.
           when: _payload_current | bool
 

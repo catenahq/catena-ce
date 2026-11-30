@@ -61,21 +61,12 @@
 
 # Remove what a previous converge installed and this one does not ship.
 # Before the release manifest, so a converge that fails here does not record
-# itself as finished. While the update-mode marker stands the update is not yet
-# kept and a rollback needs what prune would remove, so the prune waits for the
-# converge that runs after the marker is gone.
-- name: "Prune: is an update still waiting to be kept"
-  ansible.builtin.stat:
-    path: /var/lib/catena/update/mode
-  register: _prune_update_marker
-  tags: [prune]
-
+# itself as finished.
 - name: "Prune: remove files withdrawn from the product"
   ansible.builtin.include_tasks:
     file: prune_withdrawn_files.yml
     apply:
       tags: [prune]
-  when: not _prune_update_marker.stat.exists
   tags: [prune]
 
 # Record what this converge delivered, last, so the manifest describes a
