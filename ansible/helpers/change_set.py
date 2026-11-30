@@ -10,34 +10,31 @@ output names the ansible tags that run those units and nothing else.
 What a unit's hash covers, as named parts (the ledger keeps each part's digest
 so a reason can name what moved, never a value):
 
-  files:shared        every file of playbooks/, helpers/, scripts/, ansible.cfg
+  store               the whole on-box store, config and secrets
+  env                 the environment variables the tree looks up
+  files:shared        every file of playbooks/ (group_vars included), helpers/,
+                      scripts/ and ansible.cfg
+  files:defaults      the defaults/ and vars/ of every role
   files:role/<dir>    every file of the unit's role dir and of each role dir its
-                      text points at (`roles/<dir>/`, `../<dir>/`)
-  value:<name>        the store value of each name the unit's text reads: a
-                      config variable, a secret, catena_image_pins or an
-                      environment variable. The names are found by a token scan
-                      of the unit's files, closed over the variables group_vars
-                      and the role defaults define; a token ending in `_`
-                      selects every name with that prefix. A role's
-                      change_set.yml `dynamic` and `reads` name what a dynamic
-                      lookup reaches.
-  store:<block>       a whole store block the role's change_set.yml declares
-                      (an engine that reads the store itself)
+                      text points at (`roles/<dir>/`, `../<dir>/`, include_role)
+  hostfile:<path>     a host file the tree reads, declared in
+                      helpers/change_set.yml `host_files` (absent counts)
   runtime             ansible-playbook's version and the installed collections
-  host                hostname, machine-id, address, memory, OS and docker
-                      version, for a unit whose text names an `ansible_` fact
+  host                hostname, machine-id, address, memory, OS and docker version
   query:<name>        the output of an argv the role's change_set.yml declares
 
-The whole tree runs (`full`, no tags) when asked, with no ledger, or with a
-ledger for another machine. Anything above that cannot be computed fails the
-plan (exit 1): a failed query is unknown, never unchanged, and the caller runs
-the whole tree. The store and the secrets are only read.
+Anything the store, the defaults or the host holds moves every unit that runs
+from the same tree, so a saved setting is close to a full run; an unchanged
+host runs nothing. The whole tree runs (`full`, no tags) when asked, with no
+ledger, or with a ledger for another machine. Anything that cannot be read
+fails the plan (exit 1): a failed query is unknown, never unchanged, and the
+caller runs the whole tree. The store and the secrets are only read.
 
 The ledger (0600, in a 0700 directory) is JSON: {"version": 1, "host":
 {"machine_id": ..., "swarm_node_id": ...}, "tree_sha256": ..., "units":
 {<unit>: {"inputs": <hash>, "parts": {<part>: <digest>}, "owned": {"files":
 {<path>: {sha256, mode, owner, group} or null}, "units": {<name>: {enabled,
-active}}, "services": {<name>: <digest of .Spec>}, "stacks": {<stack>:
+active}}, "services": {<name>: <digest of .Spec> or null}, "stacks": {<stack>:
 [<service>]}, "probes": {<name>: <digest of stdout> or null}}}}}.
 
 `plan` also reads what each unit owns and selects a unit whose file, systemd
@@ -48,32 +45,35 @@ ended ok: the playbooks/callback_plugins/catena_ledger.py callback, enabled by
 CATENA_LEDGER_PENDING naming a file, saves what each role's tasks wrote
 (copy, template, file, lineinfile, blockinfile and get_url destinations,
 systemd units, `docker stack deploy`, `docker service create|update` and
-`catena-tier1 apply` services), and `commit` reads their state then. A failed
-run commits nothing, so every unit it ran is selected again.
+`catena-tier1 apply` services) and which units ended incomplete, and `commit`
+reads their state then, with the services and stacks a unit declares under
+`owns`. A failed run commits nothing, so every unit it ran is selected again;
+a unit whose tag the run skipped, or that ended incomplete, is not recorded
+as run.
 
 change_set.yml, at a role's root (all keys optional):
 
   units:  {<unit>: {tags: [...], files: [globs of the role dir only this unit
           hashes; a file no unit claims is every unit's], with: [units run
-          together], tail: [tags], reads: [names], probes: [{name: ...,
-          argv: [...]}] (the output is owned state)}}
-  with, tail, reads   as in a unit, for every unit of the role
+          together], tail: [tags], probes: [{name: ..., argv: [...]}] (the
+          output is owned state), owns: {services: [...], stacks: [...]}}}
+  with, tail, owns    as in a unit, for every unit of the role
   queries:            [{name: ..., argv: [...]}]   (output is an input)
-  store_blocks:      [names of store blocks]
-  dynamic:            {<file>: <variable whose literals name what the file looks up>}
+
+helpers/change_set.yml: {host_files: [paths]}.
 
 Usage:
   change_set.py plan --root <tree> --store <config.json> [--ledger <file>]
                      [--image <ref>] [--full]
   change_set.py commit --root <tree> --store <config.json> --ledger <file>
-                       --pending <file> [--units a,b] [--image <ref>]
+                       --pending <file> [--units a,b] [--skip-tags t1,t2]
+                       [--image <ref>]
 """
 from __future__ import annotations
 
 import argparse
 import fnmatch
 import hashlib
-import importlib.util
 import json
 import grp
 import os
@@ -101,6 +101,7 @@ DECLARATION = "change_set.yml"
 COLLECTIONS = "/opt/catena/ansible/collections"
 TEXT_SUFFIXES = (".yml", ".yaml", ".j2", ".sh", ".py")
 MAX_TEXT_BYTES = 1 << 20
+SHARED_DECLARATION = "helpers/change_set.yml"
 
 # The environment the tree looks up that names every run rather than a setting.
 NOT_AN_INPUT_ENV = frozenset({"CATENA_INFRA_RUN"})
@@ -111,14 +112,10 @@ TAIL_WITH_ANY_UNIT = ("stamp_version", "public_ports", "version_check", "release
 TAIL_WITH_NEW_TREE = ("prune",)
 TAIL_FULL_ONLY = ("bootstrap_drift",)
 
-TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 ENV_LOOKUP = re.compile(r"""lookup\(\s*['"](?:ansible\.builtin\.)?env['"]\s*,\s*['"]([A-Z][A-Z0-9_]*)['"]""")
 ROLE_REF = re.compile(r"(?:roles/|\.\./)([A-Za-z0-9_-]+)/")
 INCLUDE_ROLE = re.compile(
     r"""(?:include|import)_role:\s*(?:\{\s*)?(?:\n\s*)?name:\s*['"]?([A-Za-z0-9_-]+)""")
-TASKS_REF = re.compile(r"tasks/([A-Za-z0-9_.-]+\.yml)")
-HOST_FACT = re.compile(r"\bansible_(?!playbook_python\b|version\b|managed\b|check_mode\b|diff_mode\b)[a-z_]+")
-VARS_LOOKUP = re.compile(r"""lookup\(\s*['"](?:ansible\.builtin\.)?vars['"]\s*,\s*([^,)]*)""")
 
 
 class ChangeSetError(Exception):
@@ -216,11 +213,9 @@ class Unit:
     other_claims: list[str] = field(default_factory=list)  # globs only a sibling hashes
     with_: list[str] = field(default_factory=list)
     tail: list[str] = field(default_factory=list)
-    reads: list[str] = field(default_factory=list)
     queries: list[dict] = field(default_factory=list)
     probes: list[dict] = field(default_factory=list)
-    store_blocks: list[str] = field(default_factory=list)
-    dynamic: dict = field(default_factory=dict)
+    owns: dict = field(default_factory=dict)
 
 
 def _yaml(path: Path):
@@ -247,9 +242,7 @@ def load_units(ansible: Path) -> list[Unit]:
         decl_path = dirs[role] / DECLARATION
         decl = (_yaml(decl_path) or {}) if decl_path.is_file() else {}
         shared = {"with_": list(decl.get("with") or []), "tail": list(decl.get("tail") or []),
-                  "reads": list(decl.get("reads") or []), "queries": list(decl.get("queries") or []),
-                  "store_blocks": list(decl.get("store_blocks") or []),
-                  "dynamic": dict(decl.get("dynamic") or {})}
+                  "queries": list(decl.get("queries") or []), "owns": dict(decl.get("owns") or {})}
         declared = decl.get("units") or {tags[0]: {"tags": tags}}
         claims = {n: list(u.get("files") or []) for n, u in declared.items()}
         for name, spec in declared.items():
@@ -259,9 +252,9 @@ def load_units(ansible: Path) -> list[Unit]:
                 other_claims=[g for n, c in claims.items() if n != name for g in c],
                 with_=shared["with_"] + list(spec.get("with") or []),
                 tail=shared["tail"] + list(spec.get("tail") or []),
-                reads=shared["reads"] + list(spec.get("reads") or []),
-                queries=shared["queries"], probes=list(spec.get("probes") or []), store_blocks=shared["store_blocks"],
-                dynamic=shared["dynamic"]))
+                queries=shared["queries"], probes=list(spec.get("probes") or []),
+                owns={k: shared["owns"].get(k, []) + list((spec.get("owns") or {}).get(k, []))
+                      for k in ("services", "stacks")}))
     names = {u.name for u in units}
     for u in units:
         missing = [w for w in u.with_ if w not in names]
@@ -284,7 +277,7 @@ def _relative(ansible: Path, path: Path) -> str:
 
 
 class Tree:
-    """The staged tree: file hashes and token sets, each computed once."""
+    """The staged tree: file hashes and texts, each computed once."""
 
     def __init__(self, root: Path):
         self.root = root
@@ -292,9 +285,7 @@ class Tree:
         self.units = load_units(self.ansible)
         self.roles = role_dirs(self.ansible)
         self._sha: dict[Path, str] = {}
-        self._tokens: dict[Path, frozenset] = {}
         self._text: dict[Path, str] = {}
-        self.defs = self._definitions()
 
     def sha(self, path: Path) -> str:
         if path not in self._sha:
@@ -310,28 +301,6 @@ class Tree:
             self._text[path] = path.read_text(errors="ignore") if ok else ""
         return self._text[path]
 
-    def tokens(self, path: Path) -> frozenset:
-        if path not in self._tokens:
-            self._tokens[path] = frozenset(TOKEN.findall(self.text(path)))
-        return self._tokens[path]
-
-    def _definitions(self) -> dict[str, frozenset]:
-        """Each variable group_vars/all and a role's defaults and vars define,
-        with the tokens of its value."""
-        defs: dict[str, set] = {}
-        sources = [self.ansible / "playbooks" / "group_vars" / "all"]
-        sources += [d / sub for d in self.roles.values() for sub in ("defaults", "vars")]
-        for source in sources:
-            for path in _files(source):
-                if path.suffix not in (".yml", ".yaml"):
-                    continue
-                doc = _yaml(path)
-                if isinstance(doc, dict):
-                    for key, value in doc.items():
-                        defs.setdefault(str(key), set()).update(
-                            TOKEN.findall(json.dumps(value, default=str)))
-        return {k: frozenset(v) for k, v in defs.items()}
-
     # -- what a unit's text is ------------------------------------------------
 
     def unit_files(self, unit: Unit) -> list[Path]:
@@ -345,8 +314,7 @@ class Tree:
         return out
 
     def included_roles(self, unit: Unit) -> list[str]:
-        """The other role dirs the unit's text points at, found the way the
-        tokens are, to a fixed point."""
+        """The other role dirs the unit's text points at, to a fixed point."""
         found: list[str] = []
         todo = [unit.dir]
         while todo:
@@ -364,23 +332,6 @@ class Tree:
         out = [p for d in SHARED_DIRS for p in self.files(self.ansible / d)]
         return out + [self.ansible / f for f in SHARED_FILES if (self.ansible / f).is_file()]
 
-    def unit_texts(self, unit: Unit, included: list[str]) -> list[Path]:
-        paths = list(self.unit_files(unit))
-        for name in included:
-            paths += [p for p in self.files(self.roles[name])]
-        # The shared task files the unit's text includes by name.
-        seen: set[Path] = set()
-        todo = list(paths)
-        while todo:
-            path = todo.pop()
-            for name in TASKS_REF.findall(self.text(path)):
-                shared = self.ansible / "playbooks" / "tasks" / name
-                if shared.is_file() and shared not in seen:
-                    seen.add(shared)
-                    paths.append(shared)
-                    todo.append(shared)
-        return paths
-
     def env_names(self) -> set[str]:
         names: set[str] = set()
         for path in self.shared_files() + [p for d in self.roles.values() for p in self.files(d)]:
@@ -388,97 +339,58 @@ class Tree:
         return names - NOT_AN_INPUT_ENV
 
 
-# --- the store ---------------------------------------------------------------
-
-def load_onbox_config(ansible: Path):
-    """The tree's own onbox_config, imported (never run: its commands write the
-    store), against the knob registry the tree ships."""
-    old = os.environ.get("CATENA_KNOBS")
-    os.environ["CATENA_KNOBS"] = str(ansible / "helpers" / "knobs.yml")
-    try:
-        spec = importlib.util.spec_from_file_location(
-            "catena_tree_onbox_config", ansible / "helpers" / "onbox_config.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-    finally:
-        if old is None:
-            os.environ.pop("CATENA_KNOBS", None)
-        else:
-            os.environ["CATENA_KNOBS"] = old
-
-
-@dataclass
-class Store:
-    """The values a unit can read, by the name its text reads them under."""
-    values: dict[str, object]
-    blocks: dict[str, object]
-    names: frozenset
-
-    @classmethod
-    def read(cls, onbox, path: Path, image: str, environ: dict, env_names: set[str]) -> "Store":
-        try:
-            raw = json.loads(path.read_text()) if path.exists() else {}
-            store = onbox.load(path)
-            pins = onbox.image_pins(path)
-        except (OSError, ValueError) as exc:
-            raise ChangeSetError(f"cannot read the store {path}: {exc}") from exc
-        values: dict[str, object] = dict(store["secrets"])
-        values.update(onbox.settings_config_vars(store["config"]))
-        values["catena_image_pins"] = pins
-        known = set(onbox.secret_names()) | set(onbox.SETTINGS_CONFIG.values()) | {"catena_image_pins"}
-        known |= set(values)
-        for name in env_names:
-            known.add(name)
-            value = image if (name == "CATENA_ADMIN_IMAGE" and image) else environ.get(name)
-            if value is not None:
-                values[name] = value
-        return cls(values, raw if isinstance(raw, dict) else {}, frozenset(known))
-
-
 # --- the inputs of one unit ----------------------------------------------------
 
-def reads_of(tree: Tree, unit: Unit, texts: list[Path], names: frozenset) -> set[str]:
-    """The published names the unit reads: its tokens, closed over the
-    definitions, intersected with the names the store publishes."""
-    seen: set[str] = set()
-    todo = set(unit.reads) | set(unit.dynamic.values())
-    for path in texts:
-        todo |= tree.tokens(path)
-    while todo:
-        token = todo.pop()
-        if token in seen:
-            continue
-        seen.add(token)
-        todo |= tree.defs.get(token, frozenset()) - seen
-    prefixes = [t for t in seen if t.endswith("_") and len(t) > 3]
-    return {n for n in names if n in seen or any(n.startswith(p) for p in prefixes)}
+def read_store(path: Path) -> object:
+    """The whole store as the plan reads it; an absent store is its own value."""
+    if not path.exists():
+        return "<absent>"
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise ChangeSetError(f"cannot read the store {path}: {exc}") from exc
 
 
-def unit_parts(tree: Tree, unit: Unit, store: Store, env: Env, memo: dict) -> dict[str, str]:
+def declared_host_files(ansible: Path) -> list[str]:
+    """The host files helpers/change_set.yml lists, `{stack}` entries expanded
+    for each default app."""
+    path = ansible / SHARED_DECLARATION
+    listed = list((_yaml(path) or {}).get("host_files") or []) if path.is_file() else []
+    group = _yaml(ansible / "playbooks" / "group_vars" / "all" / "main.yml")
+    compose = str(group["default_apps_compose_dir"]).replace(
+        "{{ storage_mount_point }}", str(group["storage_mount_point"]))
+    out: list[str] = []
+    for entry in listed:
+        if "{stack}" in entry:
+            out += [entry.format(default_apps_compose_dir=compose, stack=app["stack"])
+                    for app in group["default_apps"]]
+        else:
+            out.append(entry)
+    return out
+
+
+def shared_parts(tree: Tree, store: object, image: str, env: Env) -> dict[str, str]:
+    """The parts every unit has: what the whole tree, the store and the host hold."""
+    listed = lambda paths: digest([(p.relative_to(tree.ansible).as_posix(), tree.sha(p)) for p in paths])
+    defaults = [p for d in tree.roles.values() for sub in ("defaults", "vars")
+                for p in tree.files(d / sub)]
+    named = {name: (image if name == "CATENA_ADMIN_IMAGE" and image else env.environ.get(name))
+             for name in sorted(tree.env_names())}
+    parts = {"store": digest(store), "env": digest(named),
+             "files:shared": listed(tree.shared_files()), "files:defaults": listed(defaults),
+             "runtime": digest(env.runtime()), "host": digest(env.fingerprint())}
+    for path in declared_host_files(tree.ansible):
+        parts[f"hostfile:{path}"] = digest(env.stat_file(path))
+    return parts
+
+
+def unit_parts(tree: Tree, unit: Unit, env: Env, shared: dict[str, str]) -> dict[str, str]:
     """name -> digest for every part of the unit's inputs."""
-    parts: dict[str, str] = {}
-    if "shared" not in memo:
-        memo["shared"] = digest([(p.relative_to(tree.ansible).as_posix(), tree.sha(p))
-                                 for p in tree.shared_files()])
-        memo["runtime"] = digest(env.runtime())
-    parts["files:shared"] = memo["shared"]
-    parts["runtime"] = memo["runtime"]
-    included = tree.included_roles(unit)
-    own = [(p.relative_to(tree.ansible).as_posix(), tree.sha(p)) for p in tree.unit_files(unit)]
-    parts[f"files:role/{unit.dir.name}"] = digest(own)
-    for name in included:
-        parts[f"files:role/{name}"] = digest([
-            (p.relative_to(tree.ansible).as_posix(), tree.sha(p)) for p in tree.files(tree.roles[name])])
-    texts = tree.unit_texts(unit, included)
-    for name in sorted(reads_of(tree, unit, texts, store.names)):
-        parts[f"value:{name}"] = digest(store.values.get(name, "<absent>"))
-    for block in unit.store_blocks:
-        parts[f"store:{block}"] = digest(store.blocks.get(block, "<absent>"))
-    if any(HOST_FACT.search(tree.text(p)) for p in texts):
-        if "host" not in memo:
-            memo["host"] = digest(env.fingerprint())
-        parts["host"] = memo["host"]
+    listed = lambda paths: digest([(p.relative_to(tree.ansible).as_posix(), tree.sha(p)) for p in paths])
+    parts = dict(shared)
+    parts[f"files:role/{unit.dir.name}"] = listed(tree.unit_files(unit))
+    for name in tree.included_roles(unit):
+        parts[f"files:role/{name}"] = listed(tree.files(tree.roles[name]))
     for query in unit.queries:
         parts[f"query:{query['name']}"] = digest(env.run(list(query["argv"])))
     return parts
@@ -492,12 +404,10 @@ def compute(root: Path, store_path: Path, image: str = "", env: Env | None = Non
     """{unit: {"inputs": hash, "parts": {...}}} for every unit of the tree."""
     env = env or Env()
     tree = Tree(root)
-    onbox = load_onbox_config(tree.ansible)
-    store = Store.read(onbox, store_path, image, env.environ, tree.env_names())
-    memo: dict = {}
+    shared = shared_parts(tree, read_store(store_path), image, env)
     out = {}
     for unit in tree.units:
-        parts = unit_parts(tree, unit, store, env, memo)
+        parts = unit_parts(tree, unit, env, shared)
         out[unit.name] = {"inputs": unit_inputs(parts), "parts": parts}
     return out
 
@@ -638,7 +548,10 @@ def owned_reasons(ledger: dict, units: list[Unit], env: Env) -> tuple[dict, list
             if now.services is None:
                 why.append(f"service {name} cannot be read: docker did not answer")
             elif now.services[name] is None:
-                why.append(f"service {name} is missing")
+                if spec is not None:
+                    why.append(f"service {name} is missing")
+            elif spec is None:
+                why.append(f"service {name} appeared where none was recorded")
             elif now.services[name] != spec:
                 why.append(f"service {name} changed")
         recorded_probes = record.get("probes") or {}
@@ -754,27 +667,39 @@ def _stack_services(env: Env, stack: str) -> list[str]:
 
 
 def commit(root: Path, store_path: Path, ledger_path: Path, pending_path: Path,
-           ran: list[str] | None = None, image: str = "", env: Env | None = None) -> dict:
+           ran: list[str] | None = None, image: str = "", env: Env | None = None,
+           skip_tags: list[str] | None = None) -> dict:
     """Record the run in the ledger: for each unit that ran (all of them when
     `ran` is None), its input hash and parts for the store given, and the files,
-    systemd units, swarm services and probes it wrote, read now. Other units'
-    records stay. Nothing is written unless the pending file says the run ended ok."""
+    systemd units, swarm services and probes it wrote or declares it owns, read
+    now. A unit with a tag the run skipped keeps its record and input hash; a
+    unit the run reported incomplete is left unrecorded, so the next plan
+    selects it. Other units' records stay. Nothing is written unless the
+    pending file says the run ended ok."""
     env = env or Env()
     records = read_pending(pending_path)
     tree = Tree(root)
     names = [u.name for u in tree.units]
     if ran is not None and set(ran) - set(names):
         raise ChangeSetError(f"unknown units {sorted(set(ran) - set(names))}")
-    ran_units = [u for u in tree.units if ran is None or u.name in ran]
+    skipped = set(skip_tags or [])
+    ran_units = [u for u in tree.units
+                 if (ran is None or u.name in ran) and not skipped & set(u.tags)]
     now = compute(root, store_path, image, env)
 
-    wrote: dict[str, dict] = {u.name: {"files": {}, "units": set(), "services": set(), "stacks": set()}
-                              for u in ran_units}
+    wrote: dict[str, dict] = {
+        u.name: {"files": {}, "units": set(), "stacks": set(u.owns.get("stacks", [])),
+                 "services": set(u.owns.get("services", [])), "incomplete": False}
+        for u in ran_units}
     for rec in records:
-        for unit in unit_for(ran_units, rec.get("role", ""), list(rec.get("tags") or [])):
+        for unit in unit_for(tree.units, rec.get("role", ""), list(rec.get("tags") or [])):
+            if unit.name not in wrote:
+                continue
             mine = wrote[unit.name]
             kind = rec.get("kind")
-            if kind == "file":
+            if kind == "incomplete":
+                mine["incomplete"] = True
+            elif kind == "file":
                 mine["files"][rec["path"]] = None
             elif kind == "unit":
                 mine["units"].add(rec["name"])
@@ -797,18 +722,20 @@ def commit(root: Path, store_path: Path, ledger_path: Path, pending_path: Path,
     doc["units"] = {n: v for n, v in doc["units"].items() if n in names}
     for unit in ran_units:
         mine = wrote[unit.name]
+        if mine["incomplete"]:
+            doc["units"].pop(unit.name, None)
+            continue
         doc["units"][unit.name] = {
             "inputs": now[unit.name]["inputs"], "parts": now[unit.name]["parts"],
             "owned": {
                 "files": {p: obs.files[p] for p in sorted(mine["files"])},
                 "units": {n: {"enabled": obs.units[n]["enabled"], "active": obs.units[n]["active"]}
                           for n in sorted(mine["units"])},
-                "services": {n: obs.services[n] for n in sorted(mine["services"])
-                             if obs.services[n] is not None},
+                "services": {n: obs.services[n] for n in sorted(mine["services"])},
                 "stacks": {s: stacks[s] for s in sorted(mine["stacks"])},
                 "probes": {p["name"]: run_probe(env, p["argv"]) for p in unit.probes}}}
     # A path two units record is recorded as this run left it under both.
-    left = {p: obs.files[p] for m in wrote.values() for p in m["files"]}
+    left = {p: obs.files[p] for m in wrote.values() if not m["incomplete"] for p in m["files"]}
     for name, entry in doc["units"].items():
         if name not in {u.name for u in ran_units}:
             for path in (entry.get("owned") or {}).get("files", {}):
@@ -820,7 +747,7 @@ def commit(root: Path, store_path: Path, ledger_path: Path, pending_path: Path,
     doc.update(version=LEDGER_VERSION, tree_sha256=tree_hash.identify(root)["tree_sha256"],
                host={"machine_id": machine, "swarm_node_id": swarm_node_id(env)})
     write_ledger(ledger_path, doc)
-    return {"units": [u.name for u in ran_units]}
+    return {"units": [u.name for u in ran_units if not wrote[u.name]["incomplete"]]}
 
 
 def write_ledger(path: Path, doc: dict) -> None:
@@ -833,39 +760,6 @@ def write_ledger(path: Path, doc: dict) -> None:
         out.flush()
         os.fsync(out.fileno())
     os.replace(tmp, path)
-
-
-# --- the test's view of dynamic reads -------------------------------------------
-
-def dynamic_accesses(ansible: Path) -> list[tuple[str, str]]:
-    """(path relative to ansible/, expression) of every `lookup('vars', X)` in a
-    role whose X is a computed name (a literal or a literal prefix such as
-    `'name_' ~ x` is found by the token scan): reads the scan cannot see."""
-    found = []
-    for role_dir in role_dirs(ansible).values():
-        for path in _files(role_dir):
-            if path.suffix not in TEXT_SUFFIXES + (".yml",):
-                continue
-            rel = path.relative_to(ansible).as_posix()
-            for line in path.read_text(errors="ignore").splitlines():
-                for arg in VARS_LOOKUP.findall(line):
-                    arg = arg.strip()
-                    if re.fullmatch(r"""['"][A-Za-z0-9_]+['"]""", arg) \
-                            or re.match(r"""['"][A-Za-z0-9_]+_['"]\s*~""", arg):
-                        continue
-                    found.append((rel, arg))
-    return found
-
-
-def undeclared_dynamic(ansible: Path) -> list[tuple[str, str]]:
-    """The dynamic accesses whose file the role's change_set.yml does not list
-    under `dynamic`."""
-    declared = {}
-    for name, role_dir in role_dirs(ansible).items():
-        decl = role_dir / DECLARATION
-        declared[name] = set(((_yaml(decl) or {}) if decl.is_file() else {}).get("dynamic") or {})
-    return [(rel, arg) for rel, arg in dynamic_accesses(ansible)
-            if rel not in declared.get(rel.split("/")[2], set())]
 
 
 def main(argv: list[str]) -> int:
@@ -883,12 +777,15 @@ def main(argv: list[str]) -> int:
     c.add_argument("--ledger", type=Path, required=True)
     c.add_argument("--pending", type=Path, required=True)
     c.add_argument("--units", help="the units that ran, comma-separated; all when absent")
+    c.add_argument("--skip-tags", default="",
+                   help="the tags the run skipped, comma-separated: a unit with one keeps its record")
     c.add_argument("--image", default="")
     args = ap.parse_args(argv)
     try:
         if args.command == "commit":
             result = commit(args.root, args.store, args.ledger, args.pending,
-                            args.units.split(",") if args.units else None, args.image)
+                            args.units.split(",") if args.units else None, args.image,
+                            skip_tags=[t for t in args.skip_tags.split(",") if t])
         else:
             result = plan(args.root, args.store, args.ledger, args.image, args.full)
     except (ChangeSetError, OSError, ValueError, subprocess.SubprocessError) as exc:

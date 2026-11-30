@@ -18,8 +18,10 @@ runs them, and an image ships every command it authorises. It also puts
 `--verify` proves a staged tree is that tree. `change_set.py plan` chooses the
 units of a configuration run (a role of `../playbooks/reconcile.yml`, keycloak
 in two) whose inputs differ from the ledger's record and prints the tags that
-run them; a role's `change_set.yml` declares how it splits and what it reads
-beyond its own files. It also reads the files, systemd units, swarm services
+run them. Every unit's inputs hold the whole on-box store, every role's
+defaults, the shared files and the host files `change_set.yml` here lists; a
+role's own `change_set.yml` declares how it splits, what it owns and what it
+runs with. It also reads the files, systemd units, swarm services
 and probes each unit owns, and `commit` records them after a run that ended ok
 (`../playbooks/callback_plugins/catena_ledger.py` saves what the run wrote).
 

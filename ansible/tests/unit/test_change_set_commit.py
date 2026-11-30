@@ -64,14 +64,6 @@ def test_systemd_or_docker_that_does_not_answer_commits_nothing(host):
     assert not host.ledger.exists()
 
 
-def test_the_secret_a_run_minted_is_recorded_so_it_does_not_select_forever(host):
-    """The loader mints a missing secret into the store the run used; the
-    store given to commit holds it, so the next plan sees the recorded value."""
-    write_store(host.store, secrets__smtp_password="minted-during-the-run")
-    host.commit()
-    assert host.plan()["units"] == []
-    parts = host.recorded()["units"]["keycloak_realm"]["parts"]
-    assert "value:smtp_password" in parts and "minted-during-the-run" not in json.dumps(host.recorded())
 
 
 def test_a_unit_that_did_not_run_keeps_its_record(host):
@@ -147,3 +139,52 @@ def test_the_command_line_commits_after_an_ok_run(host, monkeypatch, capsys):
     host.write_pending(ok=False)
     assert change_set.main(argv) == 1
     assert "did not end ok" in capsys.readouterr().err
+
+
+def test_the_secret_a_run_minted_is_recorded_so_it_does_not_select_forever(host):
+    """The store given to commit is the one the run started with plus what it
+    minted, so the next plan sees the recorded store."""
+    host.commit()
+    write_store(host.store, secrets__smtp_password="minted-during-the-run")
+    assert host.plan()["reasons"]["keycloak_realm"] == ["input store"]
+    host.commit()
+    assert host.plan()["units"] == []
+    assert "minted-during-the-run" not in json.dumps(host.recorded())
+
+
+def test_a_unit_whose_tag_the_run_skipped_keeps_its_record_and_its_input_hash(host):
+    host.commit()
+    before = host.recorded()["units"]
+    write_store(host.store, config__SMTP_HOST="smtp.other.example")
+    host.machine.fs["/var/lib/catena/keycloak-flows.json"] = file_state("rewritten")
+    host.commit(skip_tags=["keycloak_realm", "keycloak_group_migration"])
+    after = host.recorded()["units"]
+    assert after["keycloak_realm"] == before["keycloak_realm"]
+    assert after["swarm"]["inputs"] != before["swarm"]["inputs"]
+    got = host.plan()
+    assert "keycloak_realm" in got["units"] and "swarm" not in got["units"]
+
+
+def test_a_unit_the_run_reported_incomplete_is_left_unrecorded(host):
+    host.commit()
+    host.commit(recs=records() + [
+        {"role": "host_maintenance", "tags": ["host_maintenance"], "kind": "incomplete"}])
+    assert "host_maintenance" not in host.recorded()["units"]
+    assert host.plan()["reasons"] == {"host_maintenance": ["no record of an earlier run"]}
+    host.commit()
+    assert host.plan()["units"] == []
+
+
+def test_the_command_line_takes_the_tags_the_run_skipped(host, monkeypatch):
+    host.commit()
+    before = host.recorded()["units"]
+    fake = host.machine.env
+    monkeypatch.setattr(change_set, "Env", lambda: fake)
+    write_store(host.store, config__SMTP_HOST="smtp.other.example")
+    host.write_pending()
+    argv = ["commit", "--root", str(host.root), "--store", str(host.store), "--ledger", str(host.ledger),
+            "--pending", str(host.pending), "--image", IMAGE, "--skip-tags", "swarm,traefik"]
+    assert change_set.main(argv) == 0
+    after = host.recorded()["units"]
+    assert after["swarm"] == before["swarm"] and after["traefik"] == before["traefik"]
+    assert after["backup"]["inputs"] != before["backup"]["inputs"]

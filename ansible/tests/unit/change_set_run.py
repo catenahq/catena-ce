@@ -56,7 +56,8 @@ class Host:
                 "/etc/catena/shared.env": file_state("e1", "0600")}
         m.systemd = {"cloudflared.service": {"enabled": "enabled", "active": "active"}}
         m.specs = {"catena-swarm-svc": {"image": "swarm:1"}, "catena-traefik": {"image": "t:1"},
-                   "catena-web": {"image": "w:1"}}
+                   "catena-web": {"image": "w:1"},
+                   "catena-admin": {"image": "admin:1"}}
         m.stacks = {"catena-edge": ["catena-traefik", "catena-web"]}
         m.probes = {PROBE: (0, "stamp-1")}
 
@@ -71,10 +72,10 @@ class Host:
             {"version": 1, "ok": ok, "records": records() if recs is None else recs}))
 
     def commit(self, ran: list[str] | None = None, recs: list[dict] | None = None,
-               ok: bool = True) -> dict:
+               ok: bool = True, skip_tags: list[str] | None = None) -> dict:
         self.write_pending(recs, ok)
         return change_set.commit(self.root, self.store, self.ledger, self.pending, ran, IMAGE,
-                                 self.machine.env)
+                                 self.machine.env, skip_tags)
 
     def plan(self, **kw) -> dict:
         return change_set.plan(self.root, self.store, self.ledger, IMAGE, env=self.machine.env, **kw)

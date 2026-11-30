@@ -1,5 +1,6 @@
 ---
-# catena-apps resettle and catena-schedule apply read these store blocks
-# themselves while the role runs (tasks/deploy.yml), so the whole blocks are
-# inputs (helpers/change_set.py).
-store_blocks: [config, schedules]
+# The panel's service is created and reconciled only when its spec moved, so a
+# run that finds it as it should be does not name it: it is recorded and
+# observed whatever the run did (helpers/change_set.py).
+owns:
+  services: [catena-admin]

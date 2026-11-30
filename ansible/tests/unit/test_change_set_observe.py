@@ -12,6 +12,7 @@ import json
 
 import pytest
 
+import change_set
 from change_set_run import PROBE, Host, file_state
 from change_set_tree import write_store
 
@@ -109,32 +110,34 @@ def test_a_restore_selects_the_realm_by_its_probe_and_the_roles_by_the_values_it
     write_store(host.store, config__SMTP_HOST="mail.restored.example")
     got = host.plan()
     assert "keycloak_realm" in got["units"]
-    assert got["reasons"]["keycloak_realm"] == ["input value:cfg_smtp_host", "probe realm changed"]
+    assert got["reasons"]["keycloak_realm"] == ["input store", "probe realm changed"]
     assert not any("service" in r for rs in got["reasons"].values() for r in rs)
-    assert "swarm" not in got["units"] and "traefik" not in got["units"]
 
 
 def test_a_probe_that_changed_alone_selects_only_the_realm(host):
     host.machine.probes[PROBE] = (0, "stamp-2")
-    assert host.plan()["reasons"] == {"keycloak_realm": ["probe realm changed"]}
+    assert host.plan()["reasons"] == {"keycloak_realm": ["probe realm changed"],
+                                      "infrastructure": ["runs with another unit"]}
 
 
 def test_a_probe_error_selects_the_realm(host):
     host.machine.probes[PROBE] = (1, "")
-    assert host.plan()["reasons"] == {"keycloak_realm": ["probe realm failed"]}
+    assert host.plan()["reasons"] == {"keycloak_realm": ["probe realm failed"],
+                                      "infrastructure": ["runs with another unit"]}
 
 
 def test_a_probe_with_no_record_selects_the_realm(host):
     doc = host.recorded()
     del doc["units"]["keycloak_realm"]["owned"]["probes"]["realm"]
     host.ledger.write_text(json.dumps(doc))
-    assert host.plan()["reasons"] == {"keycloak_realm": ["probe realm has no record"]}
+    assert host.plan()["reasons"] == {"keycloak_realm": ["probe realm has no record"],
+                                      "infrastructure": ["runs with another unit"]}
 
 
 def test_docker_that_does_not_answer_is_unknown_not_unchanged(host):
     host.machine.docker_down = True
     got = host.plan()
-    assert set(got["units"]) == {"swarm", "traefik", "postgres"}
+    assert set(got["units"]) == {"swarm", "traefik", "postgres", "catena_admin"}
     assert got["reasons"]["swarm"] == ["service catena-swarm-svc cannot be read: docker did not answer"]
     assert got["unchanged_stacks"] == []
 
@@ -159,3 +162,24 @@ def test_a_ledger_for_another_machine_or_a_corrupt_one_runs_the_whole_tree(host)
 def test_a_full_run_asked_for_ignores_the_observation(host):
     host.machine.specs["catena-swarm-svc"] = {"image": "swarm:2"}
     assert host.plan(full=True)["reasons"] == {"*": ["a full run was asked for"]}
+
+
+def test_the_panel_service_is_observed_though_no_task_named_it(host):
+    """The role declares it owned: the record holds it from the first run."""
+    assert host.recorded()["units"]["catena_admin"]["owned"]["services"] == {
+        "catena-admin": change_set.digest({"image": "admin:1"})}
+    host.machine.specs["catena-admin"] = {"image": "admin:2"}
+    assert host.plan()["reasons"] == {"catena_admin": ["service catena-admin changed"]}
+    del host.machine.specs["catena-admin"]
+    assert host.plan()["reasons"] == {"catena_admin": ["service catena-admin is missing"]}
+
+
+def test_a_declared_service_that_was_absent_is_recorded_absent_and_its_arrival_selects(tmp_path):
+    host = Host(tmp_path)
+    del host.machine.specs["catena-admin"]
+    host.commit()
+    assert host.recorded()["units"]["catena_admin"]["owned"]["services"] == {"catena-admin": None}
+    assert host.plan()["units"] == []
+    host.machine.specs["catena-admin"] = {"image": "admin:1"}
+    assert host.plan()["reasons"] == {
+        "catena_admin": ["service catena-admin appeared where none was recorded"]}

@@ -1,16 +1,22 @@
 """helpers/change_set.py: what a unit's inputs are, and which edit moves which unit.
 
-Each test changes one file of a copy of the tree, one store value, or the
-environment, and compares the units' input hashes before and after.
+Each test changes one file of a copy of the tree, the store, the host or the
+environment, and compares the units' input hashes before and after. The store,
+the defaults, group_vars, the environment and the host move every unit; a
+role's own files move the unit and the units that include the role.
 
 Run: uv run pytest tests/unit/test_change_set_inputs.py
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
+import yaml
+
+from change_set_run import file_state
 from change_set_tree import ANSIBLE, Machine, copy_tree, write_store
 import change_set
 
@@ -100,45 +106,14 @@ def test_a_file_neither_half_claims_moves_both(tree, tmp_path, machine):
         before, _inputs(tree, tmp_path, machine))
 
 
-def test_a_config_value_selects_the_units_that_name_its_variable(tree, tmp_path, machine):
-    before = _inputs(tree, tmp_path, machine)
-    after = _inputs(tree, tmp_path, machine, config__SMTP_HOST="smtp.other.example")
-    moved = _moved(before, after)
-    assert "keycloak_realm" in moved
-    assert moved.isdisjoint({"traefik", "swarm", "postgres", "dispatch_path", "backup"})
-    assert "value:cfg_smtp_host" in after["keycloak_realm"]["parts"]
 
 
-def test_a_secret_selects_the_units_that_read_it(tree, tmp_path, machine):
-    before = _inputs(tree, tmp_path, machine)
-    moved = _moved(before, _inputs(tree, tmp_path, machine, secrets__keycloak_db_password="z" * 24))
-    assert {"keycloak_compose", "keycloak_realm"} <= moved
-    assert moved.isdisjoint({"swarm", "dispatch_path"})
 
 
-def test_a_secret_that_appears_is_a_change(tree, tmp_path, machine):
-    before = _inputs(tree, tmp_path, machine)
-    after = _inputs(tree, tmp_path, machine, secrets__smtp_password="s" * 20)
-    assert "keycloak_realm" in _moved(before, after)
 
 
-def test_an_image_pin_selects_the_units_that_resolve_images(tree, tmp_path, machine):
-    before = _inputs(tree, tmp_path, machine)
-    store = write_store(tmp_path / "config.json")
-    doc = change_set.json.loads(store.read_text())
-    doc["image_pins"] = {"quay.io/oauth2-proxy/oauth2-proxy": "quay.io/oauth2-proxy/oauth2-proxy:v9"}
-    store.write_text(change_set.json.dumps(doc))
-    after = change_set.compute(tree, store, machine.environ["CATENA_ADMIN_IMAGE"], machine.env)
-    moved = _moved(before, after)
-    assert {"oauth2_proxy", "traefik", "postgres"} <= moved
-    assert "swarm" not in moved
 
 
-def test_the_catena_admin_image_the_run_names_is_an_input(tree, tmp_path, machine):
-    before = _inputs(tree, tmp_path, machine)
-    machine.environ["CATENA_ADMIN_IMAGE"] = "ghcr.io/catenahq/catena-admin:v2"
-    moved = _moved(before, _inputs(tree, tmp_path, machine))
-    assert "catena_admin" in moved and "swarm" not in moved
 
 
 def test_the_name_of_the_run_changes_nothing(tree, tmp_path, machine):
@@ -147,12 +122,6 @@ def test_the_name_of_the_run_changes_nothing(tree, tmp_path, machine):
     assert _moved(before, _inputs(tree, tmp_path, machine)) == set()
 
 
-def test_a_prefix_token_selects_the_per_zone_secrets(tree, tmp_path, machine):
-    """dashboard-sync.env.j2 looks up oauth2_proxy_cookie_secret_<zone>."""
-    before = _inputs(tree, tmp_path, machine, secrets__oauth2_proxy_cookie_secret_example_com="1")
-    after = _inputs(tree, tmp_path, machine, secrets__oauth2_proxy_cookie_secret_example_com="2")
-    moved = _moved(before, after)
-    assert "infrastructure" in moved and "swarm" not in moved
 
 
 def test_a_declared_engine_query_is_an_input(tree, tmp_path, machine):
@@ -167,22 +136,8 @@ def test_a_failed_query_is_unknown_not_unchanged(tree, tmp_path, machine):
         _inputs(tree, tmp_path, machine)
 
 
-def test_a_store_block_a_role_declares_is_an_input(tree, tmp_path, machine):
-    before = _inputs(tree, tmp_path, machine)
-    store = write_store(tmp_path / "config.json")
-    doc = change_set.json.loads(store.read_text())
-    doc["schedules"] = {"backup": {"enabled": True}}
-    store.write_text(change_set.json.dumps(doc))
-    after = change_set.compute(tree, store, machine.environ["CATENA_ADMIN_IMAGE"], machine.env)
-    assert _moved(before, after) == {"catena_admin"}
 
 
-def test_the_host_fingerprint_moves_only_the_units_that_name_a_host_fact(tree, tmp_path, machine):
-    before = _inputs(tree, tmp_path, machine)
-    machine.answers[("docker", "version", "--format", "{{.Server.Version}}")] = "29.0"
-    moved = _moved(before, _inputs(tree, tmp_path, machine))
-    assert moved and "dispatch_path" not in moved and "payload" not in moved
-    assert all("host" in before[u]["parts"] for u in moved)
 
 
 def test_the_runtime_moves_every_unit(tree, tmp_path, machine):
@@ -199,28 +154,99 @@ def test_the_store_is_only_read(tree, tmp_path, machine):
     assert store.read_bytes() == before
 
 
-def test_a_dynamic_lookup_is_declared_by_its_role():
-    """A `lookup('vars', X)` whose X is neither a literal nor a literal prefix
-    names its variables elsewhere, and its role's change_set.yml says where."""
-    assert change_set.undeclared_dynamic(ANSIBLE) == []
+@pytest.mark.parametrize("change", [
+    {"config__SMTP_HOST": "smtp.other.example"},
+    {"secrets__admin_password": "n" * 20},
+    {"secrets__a_secret_nothing_names": "x"},
+    {"secrets__cloudflare_api_token": "t" * 20},
+])
+def test_any_change_of_the_store_moves_every_unit(tree, tmp_path, machine, change):
+    before = _inputs(tree, tmp_path, machine)
+    assert _moved(before, _inputs(tree, tmp_path, machine, **change)) == set(before)
 
 
-def test_a_dynamic_lookup_without_a_declaration_is_reported(tmp_path):
-    root = copy_tree(tmp_path / "stage")
-    role = root / "ansible" / "reconcile" / "roles" / "swarm"
-    (role / "tasks" / "extra.yml").write_text(
-        "- ansible.builtin.debug:\n    msg: \"{{ lookup('vars', _item.name_var) }}\"\n")
-    assert change_set.undeclared_dynamic(root / "ansible") == [
-        ("reconcile/roles/swarm/tasks/extra.yml", "_item.name_var")]
+def test_a_block_of_the_store_no_setting_names_moves_every_unit(tree, tmp_path, machine):
+    before = _inputs(tree, tmp_path, machine)
+    store = write_store(tmp_path / "config.json")
+    doc = json.loads(store.read_text())
+    doc["schedules"] = {"backup": {"enabled": True}}
+    doc["image_pins"] = {"quay.io/x/y": "quay.io/x/y:v9"}
+    store.write_text(json.dumps(doc))
+    after = change_set.compute(tree, store, machine.environ["CATENA_ADMIN_IMAGE"], machine.env)
+    assert _moved(before, after) == set(before)
 
 
-def test_every_declared_dynamic_source_is_a_defined_variable():
-    tree = change_set.Tree.__new__(change_set.Tree)
-    tree.ansible = ANSIBLE
-    tree.roles = change_set.role_dirs(ANSIBLE)
-    defs = change_set.Tree._definitions(tree)
-    for unit in change_set.load_units(ANSIBLE):
-        for source in unit.dynamic.values():
-            assert source in defs, f"{unit.role} declares {source}, which no defaults define"
-        for name in unit.reads:
-            assert name in defs, f"{unit.role} reads {name}, which no defaults define"
+def test_a_tunnel_token_change_selects_the_tunnel_unit(tree, tmp_path, machine):
+    before = _inputs(tree, tmp_path, machine)
+    moved = _moved(before, _inputs(tree, tmp_path, machine, secrets__cloudflare_api_token="n" * 20))
+    assert "cloudflare_tunnel" in moved
+
+
+def test_a_role_default_moves_every_unit_not_only_its_own(tree, tmp_path, machine):
+    """A default one role defines is read by another."""
+    before = _inputs(tree, tmp_path, machine)
+    _append(tree / "ansible" / "reconcile" / "roles" / "keycloak" / "defaults" / "main.yml")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
+
+
+def test_group_vars_move_every_unit(tree, tmp_path, machine):
+    before = _inputs(tree, tmp_path, machine)
+    _append(tree / "ansible" / "playbooks" / "group_vars" / "all" / "main.yml")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
+
+
+def test_the_environment_the_tree_looks_up_moves_every_unit_and_the_name_of_the_run_none(
+        tree, tmp_path, machine):
+    before = _inputs(tree, tmp_path, machine)
+    machine.environ["CATENA_ADMIN_IMAGE"] = "ghcr.io/catenahq/catena-admin:v2"
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
+    again = _inputs(tree, tmp_path, machine)
+    machine.environ["CATENA_INFRA_RUN"] = "run-3"
+    assert _moved(again, _inputs(tree, tmp_path, machine)) == set()
+
+
+def test_the_host_moves_every_unit(tree, tmp_path, machine):
+    before = _inputs(tree, tmp_path, machine)
+    machine.answers[("docker", "version", "--format", "{{.Server.Version}}")] = "29.0"
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
+
+
+def test_a_host_file_the_tasks_read_moves_every_unit_and_a_missing_one_is_absent(tree, tmp_path, machine):
+    paths = change_set.declared_host_files(tree / "ansible")
+    assert paths
+    for path in paths:
+        machine.fs[path] = file_state("a")
+        before = _inputs(tree, tmp_path, machine)
+        machine.fs[path] = file_state("b")
+        assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before), path
+        later = _inputs(tree, tmp_path, machine)
+        del machine.fs[path]
+        assert _moved(later, _inputs(tree, tmp_path, machine)) == set(before), path
+        parts = _inputs(tree, tmp_path, machine)["swarm"]["parts"]
+        assert f"hostfile:{path}" in parts
+
+
+def test_the_host_files_are_the_ones_the_tasks_name():
+    """helpers/change_set.yml spells out what default_app_subdomains.yml and
+    served_zones.yml read."""
+    group = yaml.safe_load((ANSIBLE / "playbooks" / "group_vars" / "all" / "main.yml").read_text())
+    compose = f"{group['storage_mount_point']}/compose"
+    assert group["default_apps_compose_dir"].replace("{{ storage_mount_point }}", group["storage_mount_point"]) == compose
+    declared = change_set.declared_host_files(ANSIBLE)
+    assert declared == [f"{compose}/{app['stack']}/.env" for app in group["default_apps"]] + [
+        group["catena_zone_projection_path"]]
+    tasks = ANSIBLE / "playbooks" / "tasks"
+    assert "default_apps_compose_dir" in (tasks / "default_app_subdomains.yml").read_text()
+    assert "catena_zone_projection_path" in (tasks / "served_zones.yml").read_text()
+
+
+def test_the_keycloak_realm_runs_with_infrastructure_which_writes_the_flow_ids():
+    units = {u.name: u for u in change_set.load_units(ANSIBLE)}
+    assert "infrastructure" in units["keycloak_realm"].with_
+    assert "infrastructure" not in units["keycloak_compose"].with_
+
+
+def test_the_panel_service_is_declared_owned_under_the_name_the_role_uses():
+    group = yaml.safe_load((ANSIBLE / "playbooks" / "group_vars" / "all" / "main.yml").read_text())
+    unit = next(u for u in change_set.load_units(ANSIBLE) if u.name == "catena_admin")
+    assert unit.owns["services"] == [group["catena_admin_service_name"]]

@@ -1,6 +1,0 @@
----
-# The per-gate secrets and hostnames these files look up are named by the
-# entries of oauth2_proxy_apps (helpers/change_set.py).
-dynamic:
-  reconcile/roles/oauth2_proxy/tasks/main.yml: oauth2_proxy_apps
-  reconcile/roles/oauth2_proxy/templates/oauth2-proxy.cfg.j2: oauth2_proxy_apps

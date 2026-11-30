@@ -11,6 +11,11 @@ includes another), the task's tags, and one of:
   {"kind": "stack", "stack": ...}    docker stack deploy
   {"kind": "service", "name": ...}   docker service create|update,
                                      catena-tier1 apply (stdin services)
+  {"kind": "incomplete"}             a set_fact of catena_unit_incomplete: the
+                                     run went on past a failure its role
+                                     swallowed, so the unit is not recorded
+
+A command may start with `timeout <duration>` or `env [NAME=value ...]`.
 
 The records come from the task's arguments, which a `no_log` task keeps, so
 no content or secret is saved: only the names. The commit reads the state
@@ -54,6 +59,22 @@ def _argv(args: dict) -> list[str]:
         return []
 
 
+def _bare(argv: list[str]) -> list[str]:
+    """argv without the wrappers in front of the program: `timeout [options]
+    <duration>` and `env [options] [NAME=value ...]`."""
+    while argv and os.path.basename(argv[0]) in ("timeout", "env"):
+        wrapper, rest = os.path.basename(argv[0]), argv[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[1:]
+        if wrapper == "timeout":
+            rest = rest[1:]
+        else:
+            while rest and "=" in rest[0] and not rest[0].startswith("/"):
+                rest = rest[1:]
+        argv = rest
+    return argv
+
+
 def records_of(action: str, args: dict) -> list[dict]:
     """The records one task's action and arguments make."""
     short = action.rsplit(".", 1)[-1]
@@ -69,8 +90,10 @@ def records_of(action: str, args: dict) -> list[dict]:
     if short in ("systemd", "systemd_service"):
         name = args.get("name")
         return [{"kind": "unit", "name": _unit_name(name)}] if isinstance(name, str) and name else []
+    if short == "set_fact":
+        return [{"kind": "incomplete"}] if "catena_unit_incomplete" in args else []
     if short in ("command", "shell"):
-        argv = _argv(args)
+        argv = _bare(_argv(args))
         if not argv:
             return []
         program = os.path.basename(argv[0])

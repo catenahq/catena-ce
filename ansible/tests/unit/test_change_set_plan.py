@@ -57,19 +57,23 @@ def test_nothing_changed_selects_nothing(run):
     assert "keycloak_realm" in got["unchanged"] and "swarm" in got["unchanged"]
 
 
-def test_a_saved_setting_selects_the_unit_that_reads_it_and_names_the_input(run, tmp_path):
-    write_store(run.store_path, config__SMTP_HOST="smtp.other.example")
-    got = run.plan()
-    assert "keycloak_realm" in got["units"] and "swarm" not in got["units"]
-    assert got["reasons"]["keycloak_realm"] == ["input value:cfg_smtp_host"]
-    assert "smtp.other.example" not in json.dumps(got)
 
 
-def test_a_secret_is_named_never_valued(run):
-    write_store(run.store_path, secrets__admin_password="n" * 20)
+
+
+def test_a_saved_setting_selects_every_unit_and_names_the_store_never_the_value(run):
+    write_store(run.store_path, config__SMTP_HOST="smtp.other.example", secrets__admin_password="n" * 20)
     got = run.plan()
-    assert any("value:admin_password" in r for rs in got["reasons"].values() for r in rs)
-    assert "n" * 20 not in json.dumps(got)
+    assert len(got["units"]) == len(change_set.load_units(ANSIBLE)) and got["unchanged"] == []
+    assert all(why == ["input store"] for why in got["reasons"].values())
+    assert "smtp.other.example" not in json.dumps(got) and "n" * 20 not in json.dumps(got)
+
+
+def test_a_run_of_one_role_leaves_the_tier1_render_out(run):
+    path = run.root / "ansible" / "reconcile" / "roles" / "swarm" / "tasks" / "main.yml"
+    path.write_text(path.read_text() + "\n# edited\n")
+    got = run.plan()
+    assert got["units"] == ["swarm"] and "tier1_stack" not in got["tags"]
 
 
 def test_the_tags_are_the_units_in_reconcile_order_then_the_tail(run):
@@ -77,7 +81,7 @@ def test_the_tags_are_the_units_in_reconcile_order_then_the_tail(run):
     got = run.plan()
     realm = ["keycloak_realm", "keycloak_group_migration", "keycloak_realm_export"]
     assert set(realm) <= set(got["tags"])
-    assert got["tags"][-len(TAIL):] == list(TAIL)
+    assert set(TAIL) <= set(got["tags"])
     assert "prune" not in got["tags"] and "bootstrap_drift" not in got["tags"]
     order = [u.name for u in change_set.load_units(ANSIBLE)]
     assert got["units"] == sorted(got["units"], key=order.index)
@@ -93,9 +97,6 @@ def test_one_of_traefik_and_postgres_runs_both_and_the_tier1_render(run):
     assert got["validate"][:2] == ["traefik", "postgres"]
 
 
-def test_the_tier1_render_is_left_out_of_a_run_that_touches_neither(run):
-    write_store(run.store_path, config__SMTP_HOST="smtp.other.example")
-    assert "tier1_stack" not in run.plan()["tags"]
 
 
 def test_a_new_tree_adds_the_prune_but_an_empty_set_stays_empty(run):

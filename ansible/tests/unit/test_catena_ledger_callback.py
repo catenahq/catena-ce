@@ -52,6 +52,14 @@ PLAYBOOK = ANSIBLE / ".venv" / "bin" / "ansible-playbook"
      [{"kind": "service", "name": "catena-traefik"}]),
     ("ansible.builtin.shell", {"_raw_params": "docker stack deploy -c f.yml other"},
      [{"kind": "stack", "stack": "other"}]),
+    ("ansible.builtin.command", {"argv": ["timeout", "120", "docker", "stack", "deploy", "--detach=false",
+                                           "--prune", "--compose-file", "/etc/catena/stacks/x.yml", "x"]},
+     [{"kind": "stack", "stack": "x"}]),
+    ("ansible.builtin.command", {"argv": ["timeout", "--kill-after=5", "30", "env", "A=1", "B=2",
+                                           "docker", "service", "update", "svc"]},
+     [{"kind": "service", "name": "svc"}]),
+    ("ansible.builtin.set_fact", {"catena_unit_incomplete": "infrastructure"}, [{"kind": "incomplete"}]),
+    ("ansible.builtin.set_fact", {"something_else": True}, []),
     ("ansible.builtin.command", {"argv": ["ls"]}, []),
     ("ansible.builtin.debug", {"msg": "x"}, []),
 ])
@@ -186,3 +194,45 @@ def test_a_failed_run_is_marked_not_ok(tmp_path):
     done, doc = _play(tmp_path, failing=True)
     assert done.returncode != 0
     assert doc["ok"] is False
+
+
+def test_the_real_stack_deploy_task_is_recorded_as_a_stack():
+    """The argv the infrastructure role runs starts with timeout."""
+    import yaml
+    path = ANSIBLE / "reconcile" / "roles" / "infrastructure" / "tasks" / "_swarm_stack_deploy_attempt.yml"
+    task = next(t for t in yaml.safe_load(path.read_text())
+                if "deploy attempt" in t.get("name", ""))
+    argv = [a.replace("{{ swarm_stack_deploy_timeout }}", "300").replace("{{ swarm_stack_dir }}", "/s")
+             .replace("{{ svc_name }}", "web") for a in task["ansible.builtin.command"]["argv"]]
+    assert argv[0] == "timeout"
+    assert catena_ledger.records_of("ansible.builtin.command", {"argv": argv}) == [
+        {"kind": "stack", "stack": "web"}]
+
+
+def test_the_two_swallowed_failures_report_their_unit_incomplete():
+    import yaml
+    roles = ANSIBLE / "reconcile" / "roles"
+    flat = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            flat.append(node)
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    for rel, unit in (("host_maintenance/tasks/main.yml", "host_maintenance"),
+                      ("infrastructure/tasks/default_app.yml", "infrastructure")):
+        walk(yaml.safe_load((roles / rel).read_text()))
+        facts = [n["ansible.builtin.set_fact"] for n in flat if "ansible.builtin.set_fact" in n
+                 and "catena_unit_incomplete" in n["ansible.builtin.set_fact"]]
+        assert {"catena_unit_incomplete": unit} in facts, rel
+        flat.clear()
+    host = yaml.safe_load((roles / "host_maintenance/tasks/main.yml").read_text())
+    block = next(t for t in host if "rescue" in t)
+    assert any("catena_unit_incomplete" in t.get("ansible.builtin.set_fact", {}) for t in block["rescue"])
+    app = yaml.safe_load((roles / "infrastructure/tasks/default_app.yml").read_text())
+    task = next(t for t in app if "catena_unit_incomplete" in t.get("ansible.builtin.set_fact", {}))
+    assert "in [3, 4, 5]" in " ".join(task["when"])
