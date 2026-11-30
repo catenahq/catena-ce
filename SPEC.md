@@ -315,7 +315,7 @@ provider.
 | While a migration takes its snapshot, the old server's applications are paused and its databases keep answering | `bench:wizard_migrate_resume_source#stage-3-no-automatic-resume` |
 | After a whole-server restore, backups wait until an admin confirms the backup destination or saves a new one, and a converge in the meantime succeeds | `bench:dr_suite#stage-14-backups-wait`, `bench:rebuild_backs_up_after_restore#stage-3a-the-backups-wait`, `bench:ce_restore#stage-4.1b-the-backups-wait`, `bench:post_compromise_rebuild#stage-3a-the-backups-wait`, `bench:dr_suite#stage-16-settle-converge` |
 | A converge reports the backups that wait after a restore as waiting, never as failed | **no bench yet** |
-| On a licensed server, a whole-server restore turns off the updates and the engine upgrade, and every page shows a warning about it | `bench:worm_round_trip#stage-6c-backups-wait` |
+| On a licensed server, a whole-server restore turns off the updates and the engine upgrade, and the alerts list in the top bar of every admin page shows a warning about it | `bench:worm_round_trip#stage-6c-backups-wait` |
 | After a whole-server restore on a licensed server, the updates and the engine upgrade stay off until an admin turns them back on | **no bench yet** |
 | A new backup destination gets a new backup password | `bench:rebuild_backs_up_after_restore#stage-7-a-new-destination`, `bench:worm_round_trip#stage-7c-fresh-repository` |
 | An interrupted restore resumes from the same snapshot, and refuses to restore more than it was first asked to | `bench:fi_n5_provider_outage_mid_restore#stage-2-resume-restore-succeeds`, `bench:inplace_restore_suite#app-restore-stage-6-halted-scope-refuses-to-widen` |
@@ -389,7 +389,7 @@ time. Debian's unattended-upgrades applies the operating system packages.
 | An application's command that is still running at the end of its grace period is stopped before the next command starts, the grace period lasts as long as the command's time limit and two minutes at most, and the maintenance log names the stopped command along with any application left in its backup mode | **no bench yet** |
 | An update stops each of an application's commands at its time limit: when a command that runs before the update is stopped, the update does not go ahead, and when a migration is stopped, the update is rolled back | **no bench yet** |
 | The maintenance applies updates on a server that has no backup configured, and the maintenance log says that no backup was taken before those updates | `bench:daily_chain_updates_without_backup#stage-1-no-backup-updates-run` |
-| While no backup is configured, every page of the dashboard shows a warning | **no bench yet** |
+| While no backup is configured, the alerts list in the top bar of every admin page shows a warning | **no bench yet** |
 | While backups are paused after a restore, the maintenance still applies its updates | **no bench yet** |
 | The maintenance runs its steps in order to the end, clears the state it saved for resuming, and records the run as done | `bench:daily_chain_full_pass#stage-3-chain-runs-to-done`, `bench:daily_chain_full_pass#stage-4-history-entry`, `bench:daily_chain_full_pass#stage-5-status-idle-after-done`, `bench:ee_daily_cycle#stage-3-run-chain`, `bench:ee_daily_cycle#stage-4-status-history` |
 | A failed container update does not stop the maintenance: the later steps still run, and the run is recorded as done | `bench:daily_chain_container_rollback#stage-2-chain-reaches-done-despite-container-fail`, `bench:daily_chain_container_rollback#stage-3-state-cleared-on-done` |
@@ -612,9 +612,12 @@ declares. Catena's sign-on extension
 | The add page shows each repository's applications as the server last read them, reads a repository again once a day has passed or when an administrator asks, and downloads an application's files only when the application is added | `bench:apps_folder_round_trip#stage-26-the-lists-are-read-once-a-day` |
 | An application that is being added shows on the Applications page of every administrator from the moment the add starts, with what it is waiting for, and its own card takes its place once the add ends | `bench:apps_folder_round_trip#stage-27-an-add-shows-at-once-in-the-list` |
 | An application's page follows the application's start to the end, and the reason a change failed stays on the page until the next change of that application | `bench:apps_folder_round_trip#stage-16-a-start-is-followed-to-its-end` |
-| While work runs on the server, the top bar of every admin page of the dashboard shows how many tasks are under way; opening it lists each task with its state and the time it started or ended, and links to the page that shows its progress | **no bench yet** |
+| The top bar of every admin page of the dashboard shows a bell with the number of alerts and tasks under way, in the colour of the most serious of them: red for an error, gold for a warning, blue for information or work under way; opening it lists each alert with a link to the place that fixes it, then each task with its state and the time it started or ended, linking to the page that shows its progress | **no bench yet** |
 | When another admin or the maintenance starts a change to an application, the application's buttons on every open admin page of the dashboard become unavailable within seconds and come back when the change ends, without reloading the page | **no bench yet** |
 | When the dashboard loses its live connection to the server, its top bar says live updates are paused, and the page catches up with what changed once the connection returns | **no bench yet** |
+| The alerts list of the dashboard's top bar holds every alert the server tracks for its emails and webhooks while it is open, whether or not its email is turned on | **no bench yet** |
+| A new error in the alerts list of the dashboard's top bar makes the bell's number pulse for five seconds once in each browser, and a screen reader announces it | **no bench yet** |
+| The dashboard shows no banner across its pages; a notice at the top of a page points only to a secret shown once or to a save that left a setup step undone | **no bench yet** |
 | While the maintenance runs, the dashboard's top bar lists it with the step it is at and the time it started, and links to Managed updates; after it ends, the list shows it as done or failed for ten minutes, and a run that stopped without finishing is never shown as running | **no bench yet** |
 | When the maintenance is due while another task holds the server, the dashboard's top bar lists it as waiting for another task on the server until it starts, and drops it from the list if the maintenance gives up and is postponed | **no bench yet** |
 | The Managed updates tab of the dashboard shows the step the maintenance is at and its last runs without a reload | **no bench yet** |
@@ -656,7 +659,7 @@ declares. Catena's sign-on extension
 | An emergency patch, applied or refused, raises one alert | `bench:alert_hub_delivers#stage-9-emergency-patch-refused` |
 | A restart of the server that failed raises one alert | `bench:alert_hub_delivers#stage-7-reminder-and-clear-only-when-on` |
 | A delivery channel failing for a day raises one alert through the channels that still work | `bench:alert_hub_delivers#stage-11-failing-delivery` |
-| A delivery channel failing for a day shows a banner on every page of the dashboard | **no bench yet** |
+| A delivery channel failing for a day shows an error in the alerts list of the dashboard's top bar | **no bench yet** |
 | A failed certificate renewal raises one alert | **no bench yet** |
 | An update offered for an application raises one alert naming that update | **no bench yet** |
 | The start of the licence's grace period raises one alert | **no bench yet** |
