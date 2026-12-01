@@ -19,6 +19,11 @@ so a reason can name what moved, never a value):
                       text points at (`roles/<dir>/`, `../<dir>/`, include_role)
   hostfile:<path>     a host file the tree reads, declared in
                       helpers/change_set.yml `host_files` (absent counts)
+  served_zones        the secondary domains the zone projection names, as
+                      playbooks/tasks/served_zones.yml resolves them (empty
+                      when the projection is absent, stale or refused), never
+                      the projection's bytes: its generated_at moves on every
+                      converge
   runtime             ansible-playbook's version and the installed collections
   host                hostname, machine-id, address, memory, OS and docker version
   query:<name>        the output of an argv the role's change_set.yml declares
@@ -72,7 +77,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import datetime
 import fnmatch
+import importlib.util
 import hashlib
 import json
 import grp
@@ -177,6 +184,7 @@ class Env:
     stat_file: Callable[[str], dict | None] = _stat_file
     environ: dict = field(default_factory=lambda: dict(os.environ))
     collections: str = COLLECTIONS
+    now: Callable[[], str] = lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     read: Callable[[str], str | None] = lambda path: (
         Path(path).read_text() if Path(path).is_file() else None)
 
@@ -381,7 +389,22 @@ def shared_parts(tree: Tree, store: object, image: str, env: Env) -> dict[str, s
              "runtime": digest(env.runtime()), "host": digest(env.fingerprint())}
     for path in declared_host_files(tree.ansible):
         parts[f"hostfile:{path}"] = digest(env.stat_file(path))
+    parts["served_zones"] = digest(served_zones(tree.ansible, env))
     return parts
+
+
+def served_zones(ansible: Path, env: Env) -> list[str]:
+    """The secondary domains the zone projection names now, from the filter the
+    playbooks use."""
+    group = _yaml(ansible / "playbooks" / "group_vars" / "all" / "main.yml")
+    plugin = ansible / "playbooks" / "filter_plugins" / "catena_served_zones.py"
+    spec = importlib.util.spec_from_file_location("catena_served_zones", plugin)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.catena_served_zones(
+        env.read(group["catena_zone_projection_path"]),
+        schema=group["catena_zone_projection_schema"], now=env.now(),
+        max_age_hours=group["catena_zone_projection_max_age_hours"])
 
 
 def unit_parts(tree: Tree, unit: Unit, env: Env, shared: dict[str, str]) -> dict[str, str]:
