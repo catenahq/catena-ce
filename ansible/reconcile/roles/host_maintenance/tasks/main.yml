@@ -332,10 +332,11 @@
 #     of each application that declares one;
 #   - the pinned report (`catena-stack-update-managed --pinned-report`, daily)
 #     reports the services a label keeps off the updates and moves nothing;
-#   - the backup-mode release and the app mount hold are oneshots with no timer,
-#     enabled and not started, so each runs at the next boot: the release acts
-#     only while a cut-short backup left its record, the hold on the
-#     applications whose listed disk is not mounted at that boot.
+#   - the backup-mode release, the app mount hold and the update resume are
+#     oneshots with no timer, enabled and not started, so each runs at the next
+#     boot: the release acts only while a cut-short backup left its record, the
+#     hold on the applications whose listed disk is not mounted at that boot, the
+#     resume only while an update of Catena left its journal.
 - name: "Payload units"
   ansible.builtin.include_tasks: _payload_unit.yml
   loop:
@@ -374,6 +375,10 @@
     - unit: "{{ app_mount_hold_systemd_unit_name }}.service"
       what: "app mount hold unit"
       without: "a host restarted with a listed disk missing would start the applications that keep their files on it"
+      start: false
+    - unit: "{{ update_resume_systemd_unit_name }}.service"
+      what: "update resume unit"
+      without: "a host restarted in the middle of an update of Catena would stay half updated until the next update"
       start: false
   loop_control:
     loop_var: _payload_unit
