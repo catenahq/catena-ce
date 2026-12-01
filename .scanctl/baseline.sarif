@@ -538,28 +538,6 @@
           }
         },
         {
-          "ruleId": "CVE-2026-46602/twinproduction/gatus",
-          "level": "error",
-          "message": {
-            "text": "Package: golang.org/x/image\nInstalled Version: v0.40.0\nVulnerability CVE-2026-46602\nSeverity: HIGH\nFixed Version: 0.43.0\nLink: [CVE-2026-46602](https://avd.aquasec.com/nvd/cve-2026-46602)"
-          },
-          "properties": {
-            "acceptedUntil": "2026-11-18",
-            "image": "twinproduction/gatus:v5.37.0"
-          }
-        },
-        {
-          "ruleId": "CVE-2026-46603/twinproduction/gatus",
-          "level": "error",
-          "message": {
-            "text": "Package: golang.org/x/image\nInstalled Version: v0.40.0\nVulnerability CVE-2026-46603\nSeverity: HIGH\nFixed Version: 0.45.0\nLink: [CVE-2026-46603](https://avd.aquasec.com/nvd/cve-2026-46603)"
-          },
-          "properties": {
-            "acceptedUntil": "2026-11-18",
-            "image": "twinproduction/gatus:v5.37.0"
-          }
-        },
-        {
           "ruleId": "CVE-2026-48962/healthchecks/healthchecks",
           "level": "error",
           "message": {
@@ -824,17 +802,6 @@
           }
         },
         {
-          "ruleId": "CVE-2026-78667/twinproduction/gatus",
-          "level": "error",
-          "message": {
-            "text": "Package: stdlib\nInstalled Version: v1.27.1\nVulnerability CVE-2026-78667\nSeverity: HIGH\nFixed Version: 1.26.9, 1.27.2\nLink: [CVE-2026-78667](https://avd.aquasec.com/nvd/cve-2026-78667)"
-          },
-          "properties": {
-            "acceptedUntil": "2026-11-18",
-            "image": "twinproduction/gatus:v5.37.0"
-          }
-        },
-        {
           "ruleId": "CVE-2026-78669/adorsys/keycloak-config-cli",
           "level": "error",
           "message": {
@@ -923,28 +890,6 @@
           }
         },
         {
-          "ruleId": "CVE-2026-78669/twinproduction/gatus",
-          "level": "error",
-          "message": {
-            "text": "Package: golang.org/x/net\nInstalled Version: v0.58.0\nVulnerability CVE-2026-78669\nSeverity: HIGH\nFixed Version: 0.60.0\nLink: [CVE-2026-78669](https://avd.aquasec.com/nvd/cve-2026-78669)"
-          },
-          "properties": {
-            "acceptedUntil": "2026-11-18",
-            "image": "twinproduction/gatus:v5.37.0"
-          }
-        },
-        {
-          "ruleId": "CVE-2026-78669/twinproduction/gatus",
-          "level": "error",
-          "message": {
-            "text": "Package: stdlib\nInstalled Version: v1.27.1\nVulnerability CVE-2026-78669\nSeverity: HIGH\nFixed Version: 1.26.9, 1.27.2\nLink: [CVE-2026-78669](https://avd.aquasec.com/nvd/cve-2026-78669)"
-          },
-          "properties": {
-            "acceptedUntil": "2026-11-18",
-            "image": "twinproduction/gatus:v5.37.0"
-          }
-        },
-        {
           "ruleId": "CVE-2026-8286/healthchecks/healthchecks",
           "level": "error",
           "message": {
@@ -978,17 +923,6 @@
           }
         },
         {
-          "ruleId": "CVE-2026-84304/twinproduction/gatus",
-          "level": "error",
-          "message": {
-            "text": "Package: google.golang.org/grpc\nInstalled Version: v1.81.1\nVulnerability CVE-2026-84304\nSeverity: HIGH\nFixed Version: 1.83.1\nLink: [CVE-2026-84304](https://avd.aquasec.com/nvd/cve-2026-84304)"
-          },
-          "properties": {
-            "acceptedUntil": "2026-11-18",
-            "image": "twinproduction/gatus:v5.37.0"
-          }
-        },
-        {
           "ruleId": "CVE-2026-84445/quay.io/oauth2-proxy/oauth2-proxy",
           "level": "error",
           "message": {
@@ -997,17 +931,6 @@
           "properties": {
             "acceptedUntil": "2026-11-18",
             "image": "quay.io/oauth2-proxy/oauth2-proxy:v7.15.4-alpine"
-          }
-        },
-        {
-          "ruleId": "CVE-2026-84445/twinproduction/gatus",
-          "level": "error",
-          "message": {
-            "text": "Package: google.golang.org/grpc\nInstalled Version: v1.81.1\nVulnerability CVE-2026-84445\nSeverity: HIGH\nFixed Version: 1.82.2, 1.83.2, 1.84.0-dev.0.20260825144003-d5a41119e0e3, 1.85.0-dev.0.20260825072537-93e31b48545e\nLink: [CVE-2026-84445](https://avd.aquasec.com/nvd/cve-2026-84445)"
-          },
-          "properties": {
-            "acceptedUntil": "2026-11-18",
-            "image": "twinproduction/gatus:v5.37.0"
           }
         },
         {
@@ -1440,17 +1363,6 @@
           }
         },
         {
-          "ruleId": "CVE-2026-97031/twinproduction/gatus",
-          "level": "error",
-          "message": {
-            "text": "Package: stdlib\nInstalled Version: v1.27.1\nVulnerability CVE-2026-97031\nSeverity: HIGH\nFixed Version: 1.26.9, 1.27.2\nLink: [CVE-2026-97031](https://avd.aquasec.com/nvd/cve-2026-97031)"
-          },
-          "properties": {
-            "acceptedUntil": "2026-11-18",
-            "image": "twinproduction/gatus:v5.37.0"
-          }
-        },
-        {
           "ruleId": "CVE-2026-97687/healthchecks/healthchecks",
           "level": "error",
           "message": {
@@ -1547,17 +1459,6 @@
           "properties": {
             "acceptedUntil": "2026-11-18",
             "image": "python:3.14.7-alpine"
-          }
-        },
-        {
-          "ruleId": "GHSA-hrxh-6v49-42gf/twinproduction/gatus",
-          "level": "error",
-          "message": {
-            "text": "Package: google.golang.org/grpc\nInstalled Version: v1.81.1\nVulnerability GHSA-hrxh-6v49-42gf\nSeverity: HIGH\nFixed Version: 1.82.1\nLink: [GHSA-hrxh-6v49-42gf](https://github.com/advisories/GHSA-hrxh-6v49-42gf)"
-          },
-          "properties": {
-            "acceptedUntil": "2026-11-18",
-            "image": "twinproduction/gatus:v5.37.0"
           }
         }
       ]
