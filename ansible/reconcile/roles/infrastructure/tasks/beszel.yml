@@ -116,8 +116,8 @@
 # reads the header from the TCP peer only if the peer is inside
 # TRUSTED_PROXY_IPS, and trusts every peer when that is empty, so the two are
 # written together: the subnet is that of beszel_gate_network, which only the
-# gate and this hub join (read and checked above). The loopback publish and
-# beszel_network sit outside it, so a header sent from there signs no one in.
+# gate and this hub join (read and checked above). The loopback publish
+# sits outside it, so a header sent from there signs no one in.
 # An email with no hub record stays anonymous. Behind the gate the hub's own Log
 # out signs no one out; the gate's sign-out does.
 #
@@ -139,7 +139,7 @@
       TRUSTED_PROXY_IPS: "{{ _beszel_gate_subnet | trim }}"
       HUB_OIDC_ISSUER: "https://{{ keycloak_hostname }}/realms/{{ keycloak_realm }}"
 
-# No route of its own: the hub is on beszel_network and beszel_gate_network,
+# No route of its own: the hub is on beszel_gate_network,
 # which Traefik is not, so its one public path is its gate's route. Public
 # readiness (302 through oauth2-proxy) is verified by the aggregate probe in
 # main.yml.

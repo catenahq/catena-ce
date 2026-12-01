@@ -172,11 +172,6 @@ acme_system_ca_bundle: "/etc/ssl/certs/ca-certificates.crt"
 
 beszel_subdomain: "{{ default_app_beszel_subdomain | default('beszel', true) }}"
 beszel_hostname: "{{ beszel_subdomain }}.{{ cloudflare_zone }}"
-# The overlay Beszel's hub and its alert relay are on, instead of catena-network.
-# The hub's own sign-in creates an account for any realm user, so only the app's
-# own services join.
-# reconcile/roles/swarm creates it.
-beszel_network: "catena-beszel"
 # The overlay only the hub and its sign-in gate (reconcile/roles/oauth2_proxy)
 # join. The hub signs in as the email in the header the gate sets, from peers
 # inside this network's subnet alone (TRUSTED_PROXY_IPS, written by

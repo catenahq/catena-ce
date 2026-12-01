@@ -58,8 +58,8 @@ Beszel sits behind its own oauth2-proxy, rendered by
 `reconcile/roles/oauth2_proxy` before this role runs, and its only
 public route is its gate's.
 
-Beszel's hub signs in any realm user who reaches it, so it is on `beszel_network`
-and `beszel_gate_network` alone. Only the hub's gate joins `beszel_gate_network`.
+Beszel's hub signs in any realm user who reaches it, so it is on `beszel_gate_network`
+alone. Only the hub's gate joins `beszel_gate_network`.
 The hub opens signed in as the email its gate sets (`TRUSTED_AUTH_HEADER`),
 for peers inside that network's subnet alone (`TRUSTED_PROXY_IPS`): the
 converge reads the subnet before the hub deploys and stops unless it is exactly
