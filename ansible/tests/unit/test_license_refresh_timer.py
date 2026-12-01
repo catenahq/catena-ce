@@ -1,6 +1,6 @@
 """reconcile/roles/host_maintenance enables the payload's licence-check,
-error-report, app-verify and pinned-report timers, and its backup-mode release
-and app mount hold boot units.
+error-report, app-verify and pinned-report timers, and its backup-mode release,
+app mount hold and update resume boot units.
 
 catena-license, catena-error-report, catena-apps, the update engine and their units ship in the
 catena-admin payload; this role only enables each unit, on every host, through
@@ -32,6 +32,7 @@ UNITS = {
     "pinned_report_systemd_unit_name": ("catena-pinned-report", "timer"),
     "backup_mode_release_systemd_unit_name": ("catena-backup-mode-release", "service"),
     "app_mount_hold_systemd_unit_name": ("catena-app-mount-hold", "service"),
+    "update_resume_systemd_unit_name": ("catena-update-resume", "service"),
 }
 
 

@@ -104,6 +104,7 @@ def test_host_maintenance_wires_each_payload_unit_through_the_shared_tasks():
         "{{ pinned_report_systemd_unit_name }}.timer",
         "{{ backup_mode_release_systemd_unit_name }}.service",
         "{{ app_mount_hold_systemd_unit_name }}.service",
+        "{{ update_resume_systemd_unit_name }}.service",
     ]
     assert loop["loop_control"]["loop_var"] == "_payload_unit"
 
