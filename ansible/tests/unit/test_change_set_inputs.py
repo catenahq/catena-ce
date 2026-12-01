@@ -226,6 +226,24 @@ def test_a_host_file_the_tasks_read_moves_every_unit_and_a_missing_one_is_absent
         assert f"hostfile:{path}" in parts
 
 
+def test_a_rewritten_zone_projection_moves_no_unit_but_a_changed_domain_does(tree, tmp_path, machine):
+    path = "/var/lib/catena/cloudflare-zones.json"
+    files = {}
+
+    def projection(stamp, zone):
+        return json.dumps({"schema": 1, "generated_at": stamp,
+                           "zones": [{"zone": "main.test"}, {"zone": zone}]})
+
+    base = machine.read
+    machine.read = lambda p: files.get(p) or base(p)
+    files[path] = projection("2026-12-01T10:00:00Z", "a.test")
+    before = _inputs(tree, tmp_path, machine)
+    files[path] = projection("2026-12-01T11:00:00Z", "a.test")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set()
+    files[path] = projection("2026-12-01T11:00:00Z", "b.test")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
+
+
 def test_the_host_files_are_the_ones_the_tasks_name():
     """helpers/change_set.yml spells out what default_app_subdomains.yml and
     served_zones.yml read."""
@@ -233,8 +251,7 @@ def test_the_host_files_are_the_ones_the_tasks_name():
     compose = f"{group['storage_mount_point']}/compose"
     assert group["default_apps_compose_dir"].replace("{{ storage_mount_point }}", group["storage_mount_point"]) == compose
     declared = change_set.declared_host_files(ANSIBLE)
-    assert declared == [f"{compose}/{app['stack']}/.env" for app in group["default_apps"]] + [
-        group["catena_zone_projection_path"]]
+    assert declared == [f"{compose}/{app['stack']}/.env" for app in group["default_apps"]]
     tasks = ANSIBLE / "playbooks" / "tasks"
     assert "default_apps_compose_dir" in (tasks / "default_app_subdomains.yml").read_text()
     assert "catena_zone_projection_path" in (tasks / "served_zones.yml").read_text()
