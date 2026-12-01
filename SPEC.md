@@ -524,7 +524,7 @@ declares. Catena's sign-on extension
 | A certificate an application declares is issued by the server into the application's volume and loaded by the application, and the scheduled renewal replaces a certificate that is due and has the application serve the new one | `bench:fi_c7_coturn_cert_expired#stage-1-renewal-job-renews`, `bench:mailserver_after_domain#stage-3-wired-without-a-press`, `bench:app_declared_needs#stage-1-needs-met-before-the-deploy` |
 | An application's hooks, the setup commands its `x-catena` block declares, configure it after every update and every restore | **no bench yet** |
 | An application that reads a value another application provides is deployed again with that value once the providing application starts | `bench:host_network_app_ports#stage-5-reader-redeployed` |
-| After the server's public IP address changes, the call relay announces the new address in its `TURN_EXTERNAL_IP` setting, its `turn.` DNS record names the new address, and its verify hook answers ok | **no bench yet** |
+| After the server's public IP address changes, the call relay announces the new address in its `TURN_EXTERNAL_IP` setting, its `turn.` DNS record names the new address, and its verify hook answers ok | `bench:relay_follows_public_ip_change` |
 | The antivirus and office editing services reach the applications that declare a need for them | **no bench yet** |
 | An application deploys from its folder, which holds its compose file, its `.env` and the record of where it came from | `bench:apps_folder_round_trip#stage-1-private-repository-needs-its-token` |
 | Each application's folder is owned by root and readable by root only | **no bench yet** |
