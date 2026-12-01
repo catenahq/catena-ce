@@ -29,18 +29,18 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           persist-credentials: false
-          # The guard below reads main from this clone.
+          # The guard below reads the release branch from this clone.
           fetch-depth: 0
 
-      - name: Release tags must be on main
-        # Releases are tagged on main (ops create-catena-release.sh); a v* tag
-        # anywhere else publishes nothing.
+      - name: Release tags must be on the release branch
+        # Releases are tagged on the release branch (ops create-catena-release.sh);
+        # a v* tag anywhere else publishes nothing.
         env:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if ! git merge-base --is-ancestor "$SHA" origin/main; then
-            echo "::error::commit $SHA is not on origin/main; catena-installer publishes only from main."
+          if ! git merge-base --is-ancestor "$SHA" origin/release; then
+            echo "::error::commit $SHA is not on origin/release; catena-installer publishes only from release."
             exit 1
           fi
 
@@ -58,7 +58,7 @@ jobs:
         with:
           name: ci
           workflow: .github/workflows/ci.yml
-          branch: main
+          branch: release
           siblings: catenahq/contracts
           record: false
 

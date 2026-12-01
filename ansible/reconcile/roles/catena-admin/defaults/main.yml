@@ -9,7 +9,7 @@
 # The PUBLIC catena-admin image the converge deploys (deploy.yml). Clients PULL
 # it at converge time -- they never build on the client box (no Go toolchain on
 # a client VPS). Published by the private catena-admin repo's publish-image.yml
-# on a v* tag from main; the IMAGE is public (anonymous pull, no registry
+# on a v* release tag; the IMAGE is public (anonymous pull, no registry
 # credential) while the Business feature set inside it is gated at runtime by
 # the licence check.
 #

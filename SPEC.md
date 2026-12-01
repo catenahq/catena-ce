@@ -725,7 +725,7 @@ merges.
 | Static analysis runs on every change | `scanctl:semgrep`, `scanctl:zizmor` |
 | GitHub Actions are pinned by digest, and a tag moved to another commit is not adopted on its own | `scanctl:zizmor`, `threat:CP6` |
 | The installer builds, passes its lint checks and passes its tests | `checks:python`, `checks:wheel`, `checks:syntax`, `checks:gates`, `checks:sentences` |
-| A release tag on main publishes the tested installer as `catena-installer` through trusted publishing, with its version taken from the tag | `workflow:publish-installer.yml#publish` |
+| A release tag on the release branch publishes the tested installer as `catena-installer` through trusted publishing, with its version taken from the tag | `workflow:publish-installer.yml#publish` |
 | The sign-on extension passes its tests and builds reproducibly: two builds give the same bytes | `checks:keycloak` |
 | Code comments describe the code as it stands and hold no history | `checks:gates` |
 | Core code names no application, except in a recorded debt that can only shrink | `checks:gates` |
