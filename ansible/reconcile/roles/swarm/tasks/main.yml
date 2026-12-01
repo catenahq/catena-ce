@@ -91,8 +91,8 @@
 
 # ─── the overlays a service shares with its callers only ─────────────────
 # Beszel's hub offers a sign-in that creates an account for any realm user, so
-# it is on its own networks rather than catena-network
-# (playbooks/group_vars/all/main.yml beszel_network, beszel_gate_network). The
+# it is on its own network rather than catena-network
+# (playbooks/group_vars/all/main.yml beszel_gate_network). The
 # alert intake's overlay is shared the same way: only the intake and the
 # services that post to it are on it (alert_network).
 # Created here, ahead of reconcile/roles/oauth2_proxy and
@@ -104,7 +104,6 @@
   ansible.builtin.command:
     argv: [docker, network, create, --driver, overlay, "{{ item }}"]
   loop:
-    - "{{ beszel_network }}"
     - "{{ beszel_gate_network }}"
     - "{{ alert_network }}"
   register: _swarm_private_net_create
