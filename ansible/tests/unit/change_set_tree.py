@@ -87,7 +87,8 @@ class Machine:
     @property
     def env(self) -> change_set.Env:
         return change_set.Env(run=self.run, exec=self.exec, stat_file=self.fs.get,
-                              environ=self.environ, read=self.read, collections="/nonexistent")
+                              environ=self.environ, read=self.read, collections="/nonexistent",
+                              now=lambda: "2026-12-01T12:00:00Z")
 
 
 def write_store(path: Path, store: dict | None = None, **changes) -> Path:
