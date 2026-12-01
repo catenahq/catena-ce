@@ -56,8 +56,11 @@
   when: not (_bk_payload_expected | bool)
 
 - name: "validate/backup: stat the payload-shipped scripts"
+  # The payload installs each script as a link into the current release folder:
+  # the mode checked is the script's, not the link's.
   ansible.builtin.stat:
     path: "{{ item }}"
+    follow: true
   loop:
     - "{{ backup_wrapper_script }}"
     - "{{ backup_coverage_script }}"
