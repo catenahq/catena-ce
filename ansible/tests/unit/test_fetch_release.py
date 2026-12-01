@@ -56,14 +56,15 @@ def _digest(data: bytes) -> str:
 
 def _layer(*members) -> bytes:
     """A gzip tar layer. Each member is (kind, name, ...) with kind one of
-    dir, file (content, mode), symlink (target), hardlink (target), fifo."""
+    dir (mode), file (content, mode), symlink (target), hardlink (target),
+    fifo."""
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tar:
         for kind, name, *rest in members:
             info = tarfile.TarInfo(name)
             data = None
             if kind == "dir":
-                info.type, info.mode = tarfile.DIRTYPE, 0o755
+                info.type, info.mode = tarfile.DIRTYPE, rest[0] if rest else 0o755
             elif kind == "file":
                 data = rest[0]
                 info.size = len(data)
@@ -447,6 +448,22 @@ def test_modes_are_kept_without_setuid_and_dest_is_private(registry, image, tmp_
     assert stat.S_IMODE((dest / EE / "bin/engine").stat().st_mode) == 0o755
     assert stat.S_IMODE((dest / CE / "ansible/site.yml").stat().st_mode) == 0o644
     assert stat.S_IMODE(dest.stat().st_mode) == 0o700
+
+
+def test_group_and_other_lose_write_whatever_the_image_gave(registry, tmp_path):
+    """An image built under umask 002 ships 775 directories and 664 files."""
+    ref = registry.publish({"linux/amd64": [_layer(
+        *ROOTS,
+        ("dir", f"{CE}/ansible", 0o775),
+        ("file", f"{CE}/ansible/site.yml", b"x\n", 0o664),
+        ("file", f"{CE}/ansible/open.sh", b"x\n", 0o777),
+    )]}, tag="umask-002")
+    dest = tmp_path / "dest"
+    _fetch(ref, dest, paths=[CE])
+    ansible = dest / CE / "ansible"
+    assert stat.S_IMODE(ansible.stat().st_mode) == 0o755
+    assert stat.S_IMODE((ansible / "site.yml").stat().st_mode) == 0o644
+    assert stat.S_IMODE((ansible / "open.sh").stat().st_mode) == 0o755
 
 
 def test_image_records_the_ref_the_tree_came_from(registry, image, tmp_path):
