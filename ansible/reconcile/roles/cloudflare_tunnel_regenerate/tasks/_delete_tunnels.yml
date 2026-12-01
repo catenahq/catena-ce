@@ -27,7 +27,7 @@
       Cloudflare refused to delete the old tunnel, so no new one was made:
       {% for r in _cf_regen_refused %}DELETE cfd_tunnel/{{ r.item.id }}?cascade=true
       answered HTTP {{ r.status }} on every try{{ '; ' if not loop.last else '.' }}{% endfor %}
-      Apply the domain again in catena-admin > Settings.
+      Apply the domain again in catena-admin > Server settings > Domain.
   vars:
     _cf_regen_refused: "{{ _cf_regen_delete.results | rejectattr('status', 'in', [200, 404]) | list }}"
   when: _cf_regen_refused | length > 0

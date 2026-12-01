@@ -21,7 +21,7 @@
       Cloudflare still holds this host's tunnel in the account of the outgoing
       domain {{ _cf_regen_zone }}:
       {% for t in _cf_regen_list.json.result %}{{ t.id }} (created {{ t.created_at | default('?') }}){{ '; ' if not loop.last else '.' }}{% endfor %}
-      Apply the domain again in catena-admin > Settings.
+      Apply the domain again in catena-admin > Server settings > Domain.
   when:
     - _cf_regen_validate_retired | default(false) | bool
     - _cf_regen_listed | bool
