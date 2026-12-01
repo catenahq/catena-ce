@@ -111,6 +111,17 @@ def test_the_onbox_inventory_is_not_part_of_the_hash(staged):
     assert tree_hash.verify(staged)["describe"] == "v1.2.3"
 
 
+def test_the_built_keycloak_extension_is_not_part_of_the_hash_but_is_still_checked(staged):
+    files = staged / "ansible" / "reconcile" / "roles" / "keycloak" / "files"
+    files.mkdir(parents=True)
+    jar = files / "catena-keycloak.jar"
+    jar.write_bytes(b"PK\0")
+    assert tree_hash.verify(staged)["describe"] == "v1.2.3"
+    jar.chmod(0o664)
+    with pytest.raises(ValueError, match="writable by group or other"):
+        tree_hash.verify(staged)
+
+
 def test_import_bytecode_is_not_part_of_the_hash_but_is_still_checked(staged):
     cache = staged / "ansible" / "playbooks" / "__pycache__"
     cache.mkdir()
