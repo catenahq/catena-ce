@@ -229,6 +229,7 @@ admin saves each of them in the dashboard.
 | The port rules are applied again every time the container engine starts, without waiting for the host lock that a converge or a scheduled job holds while it changes the server | **no bench yet** |
 | The port rules are applied again shortly after the private-network client starts, which puts its own rules first on every start | `bench:resource_monitor_watched_and_gated#stage-16-the-port-guard-returns-after-tailscaled-restarts` |
 | A port kept to the server itself answers neither on the server's public address nor to another device of its private network | `bench:resource_monitor_watched_and_gated#stage-15-the-intakes-port-is-closed-on-the-servers-address` |
+| A port an application opens to the local network answers from an address of the server's local network and from another device of its private network, and the scan from outside finds it closed | `bench:app_port_local_network_only` |
 | SSH accepts keys only, with no root login and no password login | `bench:ce_install_suite`, `threat:CV6` |
 | When no private network is set, SSH port 22 is open on the public IP address and nothing closes it | `bench:ce_install_suite#stage-3-bare-install`, `bench:ce_install_suite#stage-3-lockdown-without-a-tailnet-keeps-22` |
 | When the server has joined a private network, SSH port 22 stays open on the public IP address until the Lockdown, the dashboard action that closes it | `bench:ce_install_suite#stage-3a2-end-state` |
