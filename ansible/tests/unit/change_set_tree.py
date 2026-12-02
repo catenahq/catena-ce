@@ -103,7 +103,10 @@ def write_store(path: Path, store: dict | None = None, **changes) -> Path:
 def ledger_for(root: Path, store: Path, machine: Machine, drop: tuple = ()) -> dict:
     """The ledger a successful run of the tree against the store would leave."""
     done = change_set.compute(root, store, machine.environ["CATENA_ADMIN_IMAGE"], machine.env)
+    probes = {u.name: {p["name"]: change_set.run_probe(machine.env, p["argv"]) for p in u.probes}
+              for u in change_set.load_units(root / "ansible")}
     return {"version": change_set.LEDGER_VERSION, "host": {"machine_id": MACHINE_ID},
             "tree_sha256": "t1",
             "units": {u: {"inputs": v["inputs"], "parts": v["parts"]}
+                      | ({"owned": {"probes": probes[u]}} if probes.get(u) else {})
                       for u, v in done.items() if u not in drop}}
