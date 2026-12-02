@@ -164,8 +164,10 @@ delete, stays with a note, for a later converge.
   the files declare and deletes nothing (`IMPORT_MANAGED_*=NO_DELETE`); a
   declared user keeps the groups and realm roles given to it by hand
   (`IMPORT_USERS_MERGE_*`). Inside a declared object it is exact, so the files
-  declare only what Catena owns, and the next converge reverts a hand edit
-  there:
+  declare only what Catena owns, and the next run of the whole configuration
+  (Apply all in Server settings, or the scheduled run) reverts a hand edit
+  there; Apply changed runs this role only when its own inputs changed, and a
+  hand edit in Keycloak is not one of them:
   - the two sign-in flows, `catena-browser` and the realm's binding to it (a
     hand edit of a flow is replaced by a new version, above), the
     post-broker-login flow and their step settings, which decide who may sign
@@ -233,7 +235,8 @@ kc delete "attack-detection/brute-force/users/$id" -r master
 ```
 
 or remove a lost one-time code (`get "users/$id/credentials"` lists it with
-type `otp`); the next converge asks the admin to set up a new one:
+type `otp`), then press Apply all in Server settings, or wait for the scheduled
+run: the admin is asked to set up a new one at the next sign-in:
 
 ```sh
 kc delete "users/$id/credentials/<credential id>" -r master
@@ -243,15 +246,15 @@ kc delete "users/$id/credentials/<credential id>" -r master
 
 The Email tab of the realm's settings in Keycloak's admin console has no control
 to clear its fields. With kcadm signed in as in the first block above, empty the
-realm's mail settings; the next converge writes the ones Server settings > Mail
-shows shows and records them:
+realm's mail settings, then press Apply all in Server settings, or wait for the
+scheduled run: it writes the ones Server settings > Mail shows and records them:
 
 ```sh
 kc update realms/vps -s 'smtpServer={}'
 ```
 
 Setting the Email tab to exactly the values Server settings > Mail shows works
-too: the converge after it records them.
+too: the next Apply all, or the scheduled run, records them.
 
 ## Related
 
