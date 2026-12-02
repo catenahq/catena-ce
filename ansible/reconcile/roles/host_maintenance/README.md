@@ -38,6 +38,8 @@ of each application. It runs right after `payload`.
 - `/etc/systemd/timesyncd.conf.d/10-catena.conf` lists Debian's NTP pool.
   timesyncd reads its fallback pool only when the network announces no server,
   so without it a dead server announced by DHCP keeps the clock unsynced.
+- `/etc/systemd/resolved.conf.d/10-catena.conf` turns off systemd-resolved's
+  LLMNR and mDNS responders where it is installed, so nothing listens on 5355.
 - `exim4` is masked, and stopped if running, so port 25 stays free for the
   mail server.
 
