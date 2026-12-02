@@ -147,6 +147,29 @@ def test_the_runtime_moves_every_unit(tree, tmp_path, machine):
     assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
 
 
+def _version(home: str, config: str) -> str:
+    return (f"ansible-playbook [core 2.22.1]\n  config file = {config}\n"
+            f"  configured module search path = ['{home}/.ansible/plugins/modules']\n"
+            f"  ansible collection location = {home}/.ansible/collections\n"
+            "  python version = 3.13.5\n")
+
+
+def test_the_caller_s_home_and_config_file_move_no_unit(tree, tmp_path, machine):
+    """A restore run from a root shell and a converge the panel starts run the
+    same ansible with another HOME."""
+    keys = [(str(Path(change_set.sys.executable).parent / "ansible-playbook"), "--version"),
+            ("ansible-playbook", "--version")]
+    for key in keys:
+        machine.answers[key] = _version("/root", "None")
+    before = _inputs(tree, tmp_path, machine)
+    for key in keys:
+        machine.answers[key] = _version("/var/lib/catena/restic-home", "/stage/ansible.cfg")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set()
+    for key in keys:
+        machine.answers[key] = _version("/root", "None").replace("2.22.1", "2.22.2")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
+
+
 def test_the_store_is_only_read(tree, tmp_path, machine):
     store = write_store(tmp_path / "config.json")
     before = store.read_bytes()
