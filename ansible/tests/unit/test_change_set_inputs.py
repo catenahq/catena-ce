@@ -267,3 +267,48 @@ def test_the_panel_service_is_declared_owned_under_the_name_the_role_uses():
     group = yaml.safe_load((ANSIBLE / "playbooks" / "group_vars" / "all" / "main.yml").read_text())
     unit = next(u for u in change_set.load_units(ANSIBLE) if u.name == "catena_admin")
     assert unit.owns["services"] == [group["catena_admin_service_name"]]
+
+
+def _payload_probe() -> str:
+    unit = next(u for u in change_set.load_units(ANSIBLE) if u.name == "payload")
+    (probe,) = unit.probes
+    return probe["argv"][-1]
+
+
+def test_the_payload_probe_reads_the_paths_the_role_uses():
+    group = yaml.safe_load((ANSIBLE / "playbooks" / "group_vars" / "all" / "main.yml").read_text())
+    defaults = yaml.safe_load((ANSIBLE / "reconcile" / "roles" / "payload" / "defaults" / "main.yml").read_text())
+    script = _payload_probe()
+    assert group["catena_payload_manifest_path"] in script
+    assert defaults["catena_payload_marker"] in script
+
+
+def test_a_withdrawn_engine_changes_what_the_payload_probe_reads(tmp_path: Path):
+    import hashlib
+    import subprocess
+    import sys
+
+    engine = tmp_path / "bin" / "engine"
+    engine.parent.mkdir()
+    engine.write_bytes(b"#!/bin/sh\n")
+    link = tmp_path / "bin" / "engine-link"
+    link.symlink_to("engine")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"entries": [
+        {"path": str(engine), "sha256": hashlib.sha256(b"#!/bin/sh\n").hexdigest()},
+        {"path": str(link), "sha256": "", "link": "engine"}]}))
+    marker = tmp_path / "marker"
+    marker.write_text("sha256:abc\n")
+    script = (_payload_probe()
+              .replace("/var/lib/catena/payload-manifest.json", str(manifest))
+              .replace("/etc/catena/.payload-image", str(marker)))
+
+    def read() -> str:
+        return subprocess.run([sys.executable, "-I", "-c", script], check=True,
+                              capture_output=True, text=True).stdout
+
+    before = read()
+    assert before.splitlines() == [f"{engine} ok", f"{link} ok", "marker sha256:abc"]
+    engine.unlink()
+    marker.unlink()
+    assert read().splitlines() == [f"{engine} missing", f"{link} ok", "marker missing"]

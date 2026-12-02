@@ -107,6 +107,11 @@ The marker holds an image ID, not a timestamp or a bare "installed" flag:
   reinstall would replace it with an unstamped build and the scenario would
   then pass or fail for a reason unrelated to what it asserts.
 
+A configuration run that applies only what changed selects this role when the
+installed engines no longer match the payload manifest or the marker moved:
+[change_set.yml](change_set.yml) declares them as a probe, because the
+installer writes them where no ledger record sees.
+
 ## Variables
 
 | Variable | Default | Purpose |
