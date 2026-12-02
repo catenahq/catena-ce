@@ -91,7 +91,9 @@ and reverts each default app it moved, with the copies the update engine kept.
 ## Catalog app wiring
 
 - The public-URL probe of the gated services, and the intent-driven check that
-  every gated client app denies an anonymous request.
+  every gated client app denies an anonymous request
+  (`tasks/verify_gated_client_apps.yml`), which the catena-admin role runs once
+  `catena-apps resettle` has moved the apps to the store's domain.
 
 ## Sync lanes
 

@@ -393,7 +393,7 @@
     #     vps.route.host and vps.auth.* labels of the service that declares
     #     the address. Their auth contract is checked on the host by
     #     verify_gated_intent.py (reconcile/roles/infrastructure
-    #     verify_gated_services.yml), from the same app intent dashboard-sync
+    #     verify_gated_client_apps.yml), from the same app intent dashboard-sync
     #     builds.
     #
     # Public addresses, those of apps that sign in by themselves among them
