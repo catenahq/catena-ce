@@ -282,42 +282,6 @@
     mode: "0644"
   notify: reload sshd
 
-# systemd-resolved, where the image ships it, answers LLMNR on port 5355 on
-# every address: a name-poisoning target on a public server, and a listener no
-# port declares. Its multicast responders are turned off; unicast DNS is kept.
-- name: "resolved: is systemd-resolved installed"
-  ansible.builtin.stat:
-    path: /usr/lib/systemd/systemd-resolved
-  register: _common_resolved
-
-- name: "resolved: drop-in directory"
-  ansible.builtin.file:
-    path: /etc/systemd/resolved.conf.d
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-  when: _common_resolved.stat.exists
-
-- name: "resolved: no LLMNR or mDNS responder"
-  ansible.builtin.copy:
-    dest: /etc/systemd/resolved.conf.d/10-catena.conf
-    content: |
-      [Resolve]
-      LLMNR=no
-      MulticastDNS=no
-    owner: root
-    group: root
-    mode: "0644"
-  register: _common_resolved_conf
-  when: _common_resolved.stat.exists
-
-# try-restart leaves a stopped resolver stopped.
-- name: "resolved: apply the drop-in"
-  ansible.builtin.command: systemctl try-restart systemd-resolved
-  changed_when: true
-  when: _common_resolved_conf is changed
-
 # ─── journald: persistent + sealed audit log ─────────────────────────────
 # Community keeps an on-box audit trail of catena-admin actions in journald
 # (the Go shell emits structured entries under SYSLOG_IDENTIFIER=catena-admin

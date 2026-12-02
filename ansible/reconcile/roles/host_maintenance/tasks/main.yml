@@ -218,6 +218,38 @@
     mode: "0644"
   notify: restart timesyncd
 
+# systemd-resolved, where the image ships it, answers LLMNR on port 5355 on
+# every address: a name-poisoning target on a public server, and a listener no
+# port declares. Its multicast responders are turned off on every converge, so a
+# host installed before this holds the same setting; unicast DNS is kept.
+- name: "Host: is systemd-resolved installed"
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/systemd-resolved
+  register: _host_resolved
+
+- name: "Host: resolved drop-in directory"
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: _host_resolved.stat.exists
+
+- name: "Host: resolved answers no LLMNR or mDNS query"
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/10-catena.conf
+    content: |
+      # Managed by catena host_maintenance.
+      [Resolve]
+      LLMNR=no
+      MulticastDNS=no
+    owner: root
+    group: root
+    mode: "0644"
+  when: _host_resolved.stat.exists
+  notify: restart resolved
+
 # ─── Keep host port 25 free for the mail server (MX) ──────────────────────
 # Debian's default-mta (exim4-daemon-light) binds 127.0.0.1:25 and [::1]:25 the
 # moment it starts, which collides with a mail server application publishing
