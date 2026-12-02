@@ -20,6 +20,8 @@ in `converge.yml`'s converge order.
   and whose keys may only forward to the panel (9010) on the host's
   loopback; set the console break-glass password.
 - Prove the operator key works as `ops`, then apply the sshd hardening.
+- Where systemd-resolved runs, turn off its LLMNR and mDNS responders, so
+  nothing listens on 5355.
 - Mint the journal's sealing key once and stage its verification half for
   `show-keyset.yml`.
 - The ufw baseline, public SSH, and the `ufw_lockdown.yml` task file

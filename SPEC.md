@@ -167,6 +167,7 @@ from `rotate-tunnel.yml`.
 | The server resolves its own hostname, keeps the time zone and locale set in the dashboard, and runs git as the `catena-git` user, which has no login and no home directory | **no bench yet** |
 | Kernel and kernel module hardening is in force | `bench:ce_install_suite`, `bench:ce_validate#stage-1-ce-validate` |
 | Kernel hardening is applied before the container engine starts for the first time | **no bench yet** |
+| The server answers no multicast name queries (LLMNR, mDNS), so nothing listens on port 5355 | `bench:ce_validate#stage-2-every-open-port-is-declared` |
 | Data lives under a single data directory on the server's own disk | `bench:ce_install_suite` |
 | A remote network share mounted for bulk data holds the data the server assigns to it | **no bench yet** |
 | The container engine runs the version this repository pins, and the server locks the engine at that version so package updates do not change it | `bench:ce_uninstall#stage-1-mask-apt-timers`, `bench:docker_engine_upgrade_round_trip#stage-3-the-new-engine-holds`, `bench:reconcile_repairs_host_upkeep#stage-3-restored` |
