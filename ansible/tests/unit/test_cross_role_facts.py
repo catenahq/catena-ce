@@ -36,6 +36,7 @@ REVIEWED = {
     "_cf_edge_up": "default",
     "_cf_sync_present": "default",
     "_dashboard_sync_present": "default",
+    "_infra_edge_up": "default",
     "_t1_apply": "included",
     "_version_check_present": "default",
     "_catena_admin_actions_dispatch": "carried",
