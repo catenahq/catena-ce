@@ -279,3 +279,21 @@
       NTP=yes: no server the time service tries answers, the Debian pool
       included; `timedatectl timesync-status` (or `chronyc sources`) names
       the one it is on, and outgoing 123/udp must reach it. Then re-run.
+
+# The resolver answers no multicast name query: nothing listens on LLMNR's
+# 5355 (common turns the responder off where systemd-resolved runs).
+- name: "validate/common: LLMNR listeners"
+  ansible.builtin.command: ss -lnH sport = :5355
+  register: _check_llmnr
+  changed_when: false
+  failed_when: false
+
+- name: "validate/common: no LLMNR responder"
+  ansible.builtin.assert:
+    that:
+      - _check_llmnr.rc == 0
+      - _check_llmnr.stdout | trim | length == 0
+    fail_msg: >-
+      Port 5355 (LLMNR) is listening: {{ _check_llmnr.stdout_lines | join(' | ') }}.
+      /etc/systemd/resolved.conf.d/10-catena.conf should hold LLMNR=no;
+      `systemctl try-restart systemd-resolved` applies it.
