@@ -45,6 +45,8 @@ class Machine:
         self.stacks: dict[str, list[str]] = {}        # stack -> its services
         self.probes: dict[tuple, tuple[int, str]] = {}
         self.docker_down = False
+        # What docker writes for a service it does not have; {n} is its name.
+        self.no_such_service = "Status: Error: No such service: {n}, Code: 1\n"
 
     def run(self, argv):
         if tuple(argv) in self.failing:
@@ -72,7 +74,7 @@ class Machine:
             names = argv[5:]
             out = "".join(f"{n}\t{json.dumps(self.specs[n])}\n" for n in names if n in self.specs)
             missing = [n for n in names if n not in self.specs]
-            err = "".join(f"Status: Error: No such service: {n}, Code: 1\n" for n in missing)
+            err = "".join(self.no_such_service.format(n=n) for n in missing)
             return (1 if missing else 0), out, err
         if argv[:3] == ["docker", "stack", "services"]:
             return 0, "".join(f"{n}\n" for n in self.stacks.get(argv[3], [])), ""

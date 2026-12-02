@@ -517,7 +517,9 @@ def read_services(env: Env, names: set[str]) -> dict[str, str | None] | None:
         name, _, spec = line.partition("\t")
         if name and spec:
             found[name] = digest(json.loads(spec))
-    if rc != 0 and any("No such" not in ln for ln in err.splitlines() if ln.strip()):
+    # Docker names an absent service "No such service" or, from 29,
+    # "no such service": either is an answer, anything else is not.
+    if rc != 0 and any("no such service" not in ln.lower() for ln in err.splitlines() if ln.strip()):
         return None
     return {n: found.get(n) for n in ordered}
 
