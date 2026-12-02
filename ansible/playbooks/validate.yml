@@ -525,7 +525,9 @@
         # We want the column 4 LocalAddr:Port. Filter to lines whose local
         # bind is 0.0.0.0:* or *:* (any-IPv4). Loopback (127.0.0.1) +
         # tailnet-only binds (100.x.y.z) are NOT publicly reachable from
-        # tailnet hosts other than the host itself, so excluded here.
+        # tailnet hosts other than the host itself, so excluded here. The
+        # pattern uses bracket classes and no backslash: this folded block
+        # hands Jinja its backslashes doubled, which matches no line.
         _r4_public_ports: >-
           {{
             (_r4_listen.stdout_lines | default([]))
@@ -533,8 +535,9 @@
             | map('list')
             | selectattr('3', 'defined')
             | map(attribute='3')
-            | select('match', '^(0\\.0\\.0\\.0|\\*):')
-            | map('regex_replace', '^.*:(\\d+)$', '\\1')
+            | select('match', '^(0[.]0[.]0[.]0|[*]):[0-9]+$')
+            | map('split', ':')
+            | map('last')
             | map('int')
             | sort
             | unique
