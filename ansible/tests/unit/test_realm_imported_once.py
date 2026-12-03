@@ -51,13 +51,19 @@ def test_only_the_keycloak_role_includes_the_realm_bootstrap():
     assert includers == ["keycloak/tasks/main.yml"]
 
 
+def _with_task_vars(text: str, task: dict) -> str:
+    for name, value in (task.get("vars") or {}).items():
+        text = text.replace("{{ %s }}" % name, str(value))
+    return text
+
+
 def test_every_realm_file_is_rendered_before_the_one_import():
     tasks = yaml.safe_load(BOOTSTRAP.read_text())
     names = [task.get("name") for task in tasks]
     assert names.count(IMPORT_TASK) == 1
     before = tasks[:names.index(IMPORT_TASK)]
     rendered = {
-        Path(task["ansible.builtin.template"]["src"]).name
+        Path(_with_task_vars(task["ansible.builtin.template"]["src"], task)).name
         for task in before
         if "ansible.builtin.template" in task
         and task["ansible.builtin.template"]["dest"].startswith("{{ keycloak_realm_host_dir }}/")}
