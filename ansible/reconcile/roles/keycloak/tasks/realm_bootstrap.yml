@@ -77,13 +77,9 @@
     path: /var/lib/catena/keycloak-realm-settings-bootstrapped
   register: _kc_settings_marker
 
-# realm_bootstrap.yml is included from this role's tasks/main.yml and from the
-# roles that register an OIDC client of their own (oauth2_proxy, and the
-# infrastructure role's beszel.yml), which call back
-# here to re-import the realm after rendering that client. Ansible's template
-# lookup uses the CALLING role's templates/ dir, so a template named plainly
-# would not resolve from them. The realm file and the clients below use an
-# explicit playbook_dir-relative path so they work from any caller.
+# Every client file is rendered here, before the one import below, which reads
+# the whole dir: the realm is imported once per run. The realm file and the
+# clients use an explicit playbook_dir-relative path.
 #
 # Service-account client for the host-side dashboard-sync cron. Rendered
 # into the same /config dir so the keycloak-config-cli import below picks
@@ -130,6 +126,32 @@
     group: root
     mode: "0644"
   when: catena_identity_probe_client_secret | default('') | length > 0
+
+# The client of the sign-in gates (reconcile/roles/oauth2_proxy). Absent while
+# the host has no domain: no gate is deployed then.
+- name: "Keycloak realm: render oauth2-proxy client"
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../reconcile/roles/keycloak/templates/realm-oauth2-proxy.yaml.j2"
+    dest: "{{ keycloak_realm_host_dir }}/oauth2-proxy.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  when: not (catena_public_surface_deferred | default(false) | bool)
+
+# The client behind the resource monitor's own sign-in button. It is in the
+# realm before the infrastructure role adds the monitor, which is pointed at it
+# as it is added: a provider configured against a client the realm does not
+# carry yet is a button that 400s until the next converge. Its secret comes from
+# the on-box store; the render fails while it is missing.
+- name: "Keycloak realm: render the resource monitor's client"
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../reconcile/roles/keycloak/templates/realm-{{ _kc_monitor_client }}.yaml.j2"
+    dest: "{{ keycloak_realm_host_dir }}/{{ _kc_monitor_client }}.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    _kc_monitor_client: beszel
 
 # In-container /health/ready re-probe immediately before the import.
 # tasks/validate.yml's probe is run AFTER this file (see main.yml

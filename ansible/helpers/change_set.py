@@ -113,6 +113,11 @@ SHARED_DECLARATION = "helpers/change_set.yml"
 # The environment the tree looks up that names every run rather than a setting.
 NOT_AN_INPUT_ENV = frozenset({"CATENA_INFRA_RUN"})
 
+# The lines of `ansible-playbook --version` that follow the caller's environment
+# rather than the runtime; the tree's ansible.cfg and the collections are inputs
+# of their own.
+CALLER_LINES = ("config file", "configured module search path", "ansible collection location")
+
 # The tags the end of reconcile.yml and its first task carry, and when a run
 # adds them: with any unit, with a changed tree, or on a full run only.
 TAIL_WITH_ANY_UNIT = ("stamp_version", "public_ports", "version_check", "release_manifest")
@@ -202,10 +207,16 @@ class Env:
                 "docker": self.run(["docker", "version", "--format", "{{.Server.Version}}"]).strip()}
 
     def runtime(self) -> dict:
+        """ansible-core, its python and the installed collections. The lines of
+        `ansible-playbook --version` that name the caller's HOME, working
+        directory or ANSIBLE_CONFIG are left out: a converge started from a root
+        shell and one started by the panel run the same runtime."""
         playbook = Path(sys.executable).parent / "ansible-playbook"
         argv = [str(playbook) if playbook.exists() else "ansible-playbook", "--version"]
+        version = "\n".join(ln for ln in self.run(argv).splitlines()
+                            if not ln.strip().startswith(CALLER_LINES))
         manifests = sorted(Path(self.collections).glob("**/MANIFEST.json"))
-        return {"ansible": self.run(argv),
+        return {"ansible": version,
                 "collections": {str(p.relative_to(self.collections)): _sha256(p) for p in manifests}}
 
 
@@ -506,7 +517,9 @@ def read_services(env: Env, names: set[str]) -> dict[str, str | None] | None:
         name, _, spec = line.partition("\t")
         if name and spec:
             found[name] = digest(json.loads(spec))
-    if rc != 0 and any("No such" not in ln for ln in err.splitlines() if ln.strip()):
+    # Docker names an absent service "No such service" or, from 29,
+    # "no such service": either is an answer, anything else is not.
+    if rc != 0 and any("no such service" not in ln.lower() for ln in err.splitlines() if ln.strip()):
         return None
     return {n: found.get(n) for n in ordered}
 

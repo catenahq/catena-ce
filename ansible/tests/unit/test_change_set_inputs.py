@@ -70,14 +70,23 @@ def test_a_role_file_marks_its_unit_and_the_units_that_include_it(tree, tmp_path
     assert _moved(before, _inputs(tree, tmp_path, machine)) == {"swarm"}
 
 
-def test_a_role_another_role_includes_by_path_marks_the_includer(tree, tmp_path, machine):
-    """oauth2_proxy and infrastructure render files of the keycloak role."""
+def test_a_realm_client_file_marks_the_realm_unit_alone(tree, tmp_path, machine):
+    """The keycloak role renders and imports every realm client file."""
     before = _inputs(tree, tmp_path, machine)
     _append(tree / "ansible" / "reconcile" / "roles" / "keycloak" / "templates"
-            / "realm-admin-panel.yaml.j2", "\n# edited\n")
+            / "realm-oauth2-proxy.yaml.j2", "\n# edited\n")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == {"keycloak_realm"}
+
+
+def test_a_role_another_role_includes_by_path_marks_the_includer(tree, tmp_path, machine):
+    roles = tree / "ansible" / "reconcile" / "roles"
+    _append(roles / "swarm" / "tasks" / "main.yml",
+            "\n- ansible.builtin.include_tasks: ../../keycloak/tasks/realm_export.yml\n")
+    before = _inputs(tree, tmp_path, machine)
+    _append(roles / "keycloak" / "tasks" / "realm_export.yml")
     moved = _moved(before, _inputs(tree, tmp_path, machine))
-    assert {"keycloak_realm", "infrastructure", "oauth2_proxy"} <= moved
-    assert "keycloak_compose" not in moved and "swarm" not in moved
+    assert {"keycloak_realm", "swarm"} <= moved
+    assert "keycloak_compose" not in moved and "oauth2_proxy" not in moved
 
 
 def test_a_role_another_role_includes_by_name_marks_the_includer(tree, tmp_path, machine):
@@ -144,6 +153,29 @@ def test_the_runtime_moves_every_unit(tree, tmp_path, machine):
     before = _inputs(tree, tmp_path, machine)
     machine.answers[(str(Path(change_set.sys.executable).parent / "ansible-playbook"), "--version")] = "9"
     machine.answers[("ansible-playbook", "--version")] = "9"
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
+
+
+def _version(home: str, config: str) -> str:
+    return (f"ansible-playbook [core 2.22.1]\n  config file = {config}\n"
+            f"  configured module search path = ['{home}/.ansible/plugins/modules']\n"
+            f"  ansible collection location = {home}/.ansible/collections\n"
+            "  python version = 3.13.5\n")
+
+
+def test_the_caller_s_home_and_config_file_move_no_unit(tree, tmp_path, machine):
+    """A restore run from a root shell and a converge the panel starts run the
+    same ansible with another HOME."""
+    keys = [(str(Path(change_set.sys.executable).parent / "ansible-playbook"), "--version"),
+            ("ansible-playbook", "--version")]
+    for key in keys:
+        machine.answers[key] = _version("/root", "None")
+    before = _inputs(tree, tmp_path, machine)
+    for key in keys:
+        machine.answers[key] = _version("/var/lib/catena/restic-home", "/stage/ansible.cfg")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set()
+    for key in keys:
+        machine.answers[key] = _version("/root", "None").replace("2.22.1", "2.22.2")
     assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
 
 

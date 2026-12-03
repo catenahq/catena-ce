@@ -40,7 +40,7 @@ def test_the_rerun_follows_the_settled_reconcile():
         "started joins a run already in flight and reports work done before "
         "the panel moved"
     )
-    assert "_ca_reconcile is changed" in task["when"]
+    assert any("_ca_reconcile is changed" in w for w in task["when"])
 
 
 def test_the_rerun_is_gated_on_the_fact_the_infrastructure_role_pins():

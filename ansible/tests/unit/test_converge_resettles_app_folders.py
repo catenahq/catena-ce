@@ -40,3 +40,22 @@ def test_an_application_that_did_not_settle_is_named_and_does_not_fail_the_conve
 def test_the_resettle_precedes_the_dashboard_sync_rerun():
     """The routes are read from the labels the redeploy rewrote."""
     assert _index("settle the application folders") < _index("re-run dashboard-sync")
+
+
+def test_an_application_the_resettle_moved_is_routed_in_this_converge():
+    """dashboard-sync runs again when the resettle deployed an application,
+    though the panel itself did not change."""
+    rerun = _tasks()[_index("re-run dashboard-sync")]
+    assert "_ca_resettle is changed" in rerun["when"][0]
+
+
+def test_the_client_gates_are_verified_after_the_applications_moved():
+    """A domain change moves the folder applications in this role; their gates
+    are checked on the addresses they moved to, not before."""
+    verify = _tasks()[_index("verify the client applications' gates")]
+    assert verify["ansible.builtin.include_role"]["tasks_from"] == "verify_gated_client_apps.yml"
+    assert _index("re-run dashboard-sync") < _index("verify the client applications' gates")
+    assert {"edge", "infrastructure", "catena_admin"} <= set(verify["tags"])
+    assert set(verify["tags"]) == set(verify["ansible.builtin.include_role"]["apply"]["tags"])
+    infra = (_DEPLOY.parents[2] / "infrastructure/tasks/verify_gated_services.yml").read_text()
+    assert "verify_gated_intent.py" not in infra
