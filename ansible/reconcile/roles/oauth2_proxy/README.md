@@ -11,8 +11,6 @@ the browser through Keycloak once, silently while the Keycloak session lasts.
 
 ## Responsibilities
 
-- Render the Keycloak OIDC client every instance shares, with the client
-  secret the on-box store holds, into the realm import.
 - Render one compose service per entry in `oauth2_proxy_apps`, named
   `oauth2-proxy-<slug>` (never the bare slug -- the backend usually owns
   that alias, and a collision makes Docker DNS round-robin the proxy into
@@ -53,7 +51,6 @@ the browser through Keycloak once, silently while the Keycloak session lasts.
 
 ## Idempotency
 
-- The realm re-import runs only when the rendered client changed.
 - Each swarm secret is named after its content, so a rotated credential is a
   new secret and redeploys the instance that reads it; the secret it
   replaced, which no service mounts, is removed after the deploy.
@@ -67,6 +64,8 @@ the browser through Keycloak once, silently while the Keycloak session lasts.
 
 ## Related
 
+- The Keycloak OIDC client every instance shares is rendered and imported by
+  `reconcile/roles/keycloak` (`tasks/realm_bootstrap.yml`).
 - Callers: `playbooks/converge.yml` and `playbooks/reconcile.yml` (after
   `keycloak`).
 - Operator-facing: `ops/internal_docs/tools/keycloak-and-oauth2-proxy-gotchas.md`.

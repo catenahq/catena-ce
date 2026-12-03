@@ -38,9 +38,10 @@ Provision Keycloak as the stack's IdP (Phase Two distribution).
      keeping their passwords and second factors: the realm seed keys the
      realm account on it, and the master realm's second factor is asked of
      the master account named by it.
-   - `realm-vps.yaml.j2` plus the service-account clients render into
-     `/etc/catena/keycloak/realms` (parent dir 0700) and import on every
-     converge: the four-tier groups (`admin`, `staff`, `client`,
+   - `realm-vps.yaml.j2`, the service-account clients, the client of the
+     sign-in gates (once the host has a domain) and Beszel's client render
+     into `/etc/catena/keycloak/realms` (parent dir 0700) and import once on
+     every converge: the four-tier groups (`admin`, `staff`, `client`,
      `visitor`), the `groups` client scope, the
      two sign-in flows applications are bound to by tier with a client scope
      named after each, the realm's browser flow `catena-browser` (the same
