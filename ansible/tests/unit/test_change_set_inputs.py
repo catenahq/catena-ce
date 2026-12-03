@@ -70,14 +70,23 @@ def test_a_role_file_marks_its_unit_and_the_units_that_include_it(tree, tmp_path
     assert _moved(before, _inputs(tree, tmp_path, machine)) == {"swarm"}
 
 
-def test_a_role_another_role_includes_by_path_marks_the_includer(tree, tmp_path, machine):
-    """oauth2_proxy and infrastructure render files of the keycloak role."""
+def test_a_realm_client_file_marks_the_realm_unit_alone(tree, tmp_path, machine):
+    """The keycloak role renders and imports every realm client file."""
     before = _inputs(tree, tmp_path, machine)
     _append(tree / "ansible" / "reconcile" / "roles" / "keycloak" / "templates"
-            / "realm-admin-panel.yaml.j2", "\n# edited\n")
+            / "realm-oauth2-proxy.yaml.j2", "\n# edited\n")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == {"keycloak_realm"}
+
+
+def test_a_role_another_role_includes_by_path_marks_the_includer(tree, tmp_path, machine):
+    roles = tree / "ansible" / "reconcile" / "roles"
+    _append(roles / "swarm" / "tasks" / "main.yml",
+            "\n- ansible.builtin.include_tasks: ../../keycloak/tasks/realm_export.yml\n")
+    before = _inputs(tree, tmp_path, machine)
+    _append(roles / "keycloak" / "tasks" / "realm_export.yml")
     moved = _moved(before, _inputs(tree, tmp_path, machine))
-    assert {"keycloak_realm", "infrastructure", "oauth2_proxy"} <= moved
-    assert "keycloak_compose" not in moved and "swarm" not in moved
+    assert {"keycloak_realm", "swarm"} <= moved
+    assert "keycloak_compose" not in moved and "oauth2_proxy" not in moved
 
 
 def test_a_role_another_role_includes_by_name_marks_the_includer(tree, tmp_path, machine):

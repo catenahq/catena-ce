@@ -3,16 +3,14 @@
 # 0. Defer entirely when the host has no domain yet.
 # 1. Preflight: secrets, including each instance's cookie secret and the
 #    password a gate sends its upstream.
-# 2. Render the Keycloak `oauth2-proxy` client into the keycloak realm
-#    config dir + re-run keycloak-config-cli (merge mode -- safe).
-# 3. Render the shared Traefik middleware definitions.
-# 4. Render the per-app Traefik route files (one per gated app).
-# 5. Deploy the per-app instances as one swarm stack, each reading its
+# 2. Render the shared Traefik middleware definitions.
+# 3. Render the per-app Traefik route files (one per gated app).
+# 4. Deploy the per-app instances as one swarm stack, each reading its
 #    credentials from a swarm secret.
-# 6. Validate.
+# 5. Validate.
 #
-# This role MUST run AFTER reconcile/roles/keycloak (the realm + admin user must
-# exist before keycloak-config-cli can add the client) and BEFORE
+# This role MUST run AFTER reconcile/roles/keycloak (whose realm import carries
+# the `oauth2-proxy` client) and BEFORE
 # reconcile/roles/infrastructure deploys gated apps (so the chain middleware is
 # in place when those apps' routes get registered with Traefik).
 
@@ -104,30 +102,13 @@
     label: "{{ _app.slug }}"
   when: not (catena_public_surface_deferred | default(false) | bool)
 
-# Realm-config render + middleware render + compose deploy + validate
-# all assume Keycloak is up (so keycloak-config-cli can reach it):
-# reconcile/roles/keycloak has already brought it up by the time this role runs.
-# The deploy is a swarm stack (reconcile/roles/infrastructure/tasks/swarm_stack.yml).
-- name: "oauth2-proxy: body (realm + middleware + compose + validate)"
+# Middleware render + compose deploy + validate all assume Keycloak is up and
+# carries the client: reconcile/roles/keycloak has done both by the time this
+# role runs. The deploy is a swarm stack
+# (reconcile/roles/infrastructure/tasks/swarm_stack.yml).
+- name: "oauth2-proxy: body (middleware + compose + validate)"
   when: not (catena_public_surface_deferred | default(false) | bool)
   block:
-    - name: "oauth2-proxy: render Keycloak client into realm config dir"
-      ansible.builtin.template:
-        src: "{{ playbook_dir }}/../reconcile/roles/keycloak/templates/realm-oauth2-proxy.yaml.j2"
-        dest: "{{ keycloak_realm_host_dir }}/oauth2-proxy.yaml"
-        owner: root
-        group: root
-        mode: "0644"
-      register: _oauth2_realm_render
-
-    - name: "oauth2-proxy: re-import realm config with the new client"
-      ansible.builtin.include_tasks:
-        file: ../../keycloak/tasks/realm_bootstrap.yml
-        apply:
-          tags: [oauth2_proxy_realm]
-      when: _oauth2_realm_render is changed
-      tags: [oauth2_proxy_realm]
-
     - name: "oauth2-proxy: render shared Traefik middlewares"
       ansible.builtin.template:
         src: oauth2-proxy-middlewares.yml.j2
