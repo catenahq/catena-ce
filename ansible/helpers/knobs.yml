@@ -212,6 +212,11 @@ secrets:
   # one zone.
   - key: cloudflare_api_tokens
 
+  # Private app images: a JSON map of registry host to "user:token". Each entry
+  # reaches the panel as CATENA_REGISTRY_AUTH_<HOST>, the login its image pulls,
+  # deploys and update checks use for that registry.
+  - key: registry_logins
+
   # Tailscale SaaS mints a tagged auth key from this client each time the
   # lockdown joins the host, so nothing long-lived lands on the VPS, and the
   # lockdown reads the device list to confirm the host is connected before it

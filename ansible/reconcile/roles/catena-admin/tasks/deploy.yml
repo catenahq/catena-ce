@@ -33,7 +33,7 @@
   # reports it. Blank values are dropped -- the shell's env fallback is the
   # documented degraded path, an empty secret file is not.
   ansible.builtin.set_fact:
-    _ca_secrets: "{{ catena_admin_secret_specs | swarm_secret_entries }}"
+    _ca_secrets: "{{ (catena_admin_secret_specs + catena_admin_registry_secret_specs) | swarm_secret_entries }}"
   no_log: true
   when: catena_admin_deploy_from_converge | bool
 
@@ -366,7 +366,7 @@
 - name: "Catena-admin: remove the swarm secrets no service mounts"
   ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/swarm_secrets_prune.yml"
   vars:
-    swarm_secret_bases: "{{ catena_admin_secret_specs | map(attribute='base') | list }}"
+    swarm_secret_bases: "{{ (catena_admin_secret_specs + catena_admin_registry_secret_specs) | map(attribute='base') | list }}"
     swarm_secret_prefix: catena_admin_
   when: catena_admin_deploy_from_converge | bool
 
