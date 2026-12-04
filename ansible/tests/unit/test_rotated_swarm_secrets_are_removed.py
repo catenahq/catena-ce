@@ -102,7 +102,8 @@ def _prune(tasks):
 def test_each_creator_prunes_its_own_bases_after_its_deploy():
     cases = (
         (ROLES / "catena-admin" / "tasks" / "deploy.yml", "reconcile has to have settled",
-         "{{ catena_admin_secret_specs | map(attribute='base') | list }}"),
+         "{{ (catena_admin_secret_specs + catena_admin_registry_secret_specs) "
+         "| map(attribute='base') | list }}"),
         (ROLES / "keycloak" / "tasks" / "deploy.yml", "deploy as a swarm stack",
          ["{{ keycloak_config_secret_base }}"]),
         (ROLES / "oauth2_proxy" / "tasks" / "deploy.yml", "deploy per-app instance stack",

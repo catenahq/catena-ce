@@ -53,6 +53,7 @@ ride the backup, because it is what unlocks the backup.
 | `headscale_preauth_key` | ^, static fallback | Security > Private network and SSH | no |
 | `cloudflare_api_token` | Tunnel + DNS | Server settings > Domain | no |
 | `cloudflare_api_tokens` | ^, one token per additional domain (zone -> token map) | Server settings > Domain | no |
+| `registry_logins` | login of each private registry app images are pulled from (host -> `user:token` map) | catena-admin | no |
 | `BACKUP_RESTIC_REPO` (config) | restic repo URL | Backups > Destination | **yes** |
 | `backup_s3_access_key` | reach the restic bucket | Backups > Destination | **yes** |
 | `backup_s3_secret_key` | ^ | Backups > Destination | **yes** |
