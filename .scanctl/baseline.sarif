@@ -118,6 +118,28 @@
             "acceptedUntil": "2027-01-01",
             "image": "quay.io/oauth2-proxy/oauth2-proxy:v7.15.6-alpine"
           }
+        },
+        {
+          "ruleId": "CVE-2026-14456/quay.io/oauth2-proxy/oauth2-proxy",
+          "level": "error",
+          "message": {
+            "text": "Package: libcrypto3\nInstalled Version: 3.5.7-r0\nVulnerability CVE-2026-14456\nSeverity: HIGH\nFixed Version: 3.5.8-r0\nLink: [CVE-2026-14456](https://avd.aquasec.com/nvd/cve-2026-14456)"
+          },
+          "properties": {
+            "acceptedUntil": "2027-01-01",
+            "image": "quay.io/oauth2-proxy/oauth2-proxy:v7.15.6-alpine"
+          }
+        },
+        {
+          "ruleId": "CVE-2026-14456/quay.io/oauth2-proxy/oauth2-proxy",
+          "level": "error",
+          "message": {
+            "text": "Package: libssl3\nInstalled Version: 3.5.7-r0\nVulnerability CVE-2026-14456\nSeverity: HIGH\nFixed Version: 3.5.8-r0\nLink: [CVE-2026-14456](https://avd.aquasec.com/nvd/cve-2026-14456)"
+          },
+          "properties": {
+            "acceptedUntil": "2027-01-01",
+            "image": "quay.io/oauth2-proxy/oauth2-proxy:v7.15.6-alpine"
+          }
         }
       ]
     }
