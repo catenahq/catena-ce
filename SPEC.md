@@ -364,6 +364,7 @@ time. Debian's unattended-upgrades applies the operating system packages.
 | This repository ships no timer, and every scheduled job ships with the host engines | `audit:check-port`, `threat:CV8` |
 | After a converge, the vulnerability watch is the only scheduled job a server has turned on | `bench:backup_schedule_applied#stage-1-only-the-watch-is-scheduled-by-default`, `bench:community_free_schedules#stage-1-only-the-watch-is-enabled` |
 | A converge turns on the timers of the public-port reconciler (which applies the ports each role declares to the firewall), of the dashboard sync, of the uptime check every minute, of the hourly checks of whether the server needs a restart, of the alert hub every minute, of the licence and of each application, and of the error reports every five minutes; none of these timers uses object storage | **no bench yet** |
+| The Overview opens with "All good" while nothing is in error or warning, or with how many errors and warnings need an administrator, each linking to the page where it is fixed | **no bench yet** |
 | The Overview lists by name each scheduled job it counts, with the job's state, and each job's name links to the page where that job is set up or where its results are shown | `bench:community_security_alerts#stage-3c-each-counted-job-is-named` |
 | A scheduled job turns on only on a server whose edition covers that job, and runs at the schedule saved in the dashboard | `bench:backup_schedule_applied#stage-3-enable-applies`, `bench:community_free_schedules#stage-2-every-other-lane-refused` |
 | A server with no paid edition schedules only the backup, no more often than once a week, and the vulnerability watch, no more often than once a day, and refuses a more frequent schedule | `bench:community_free_schedules` |
@@ -736,7 +737,7 @@ merges.
 | Static analysis runs on every change | `scanctl:semgrep`, `scanctl:zizmor` |
 | GitHub Actions are pinned by digest, and a tag moved to another commit is not adopted on its own | `scanctl:zizmor`, `threat:CP6` |
 | The installer builds, passes its lint checks and passes its tests | `checks:python`, `checks:wheel`, `checks:syntax`, `checks:gates`, `checks:sentences` |
-| A release tag on main publishes the tested installer as `catena-installer` through trusted publishing, with its version taken from the tag | `workflow:publish-installer.yml#publish` |
+| A release tag on the release branch publishes the tested installer as `catena-installer` through trusted publishing, with its version taken from the tag | `workflow:publish-installer.yml#publish` |
 | The sign-on extension passes its tests and builds reproducibly: two builds give the same bytes | `checks:keycloak` |
 | Code comments describe the code as it stands and hold no history | `checks:gates` |
 | Core code names no application, except in a recorded debt that can only shrink | `checks:gates` |
