@@ -4,7 +4,9 @@
 # hook sets the hub up (first user, sign-in provider, alert delivery, the agent's
 # key); this file adds the app and writes the values the converge owns.
 #
-# Always runs: the include in main.yml carries no gate.
+# Always runs: the include in main.yml carries no gate. The hub's Keycloak
+# client is rendered and imported by reconcile/roles/keycloak, which runs first.
+# Its secret is checked here, where the hub's sign-in provider is built from it.
 
 - name: "Beszel: preflight secrets"
   ansible.builtin.assert:
@@ -73,27 +75,6 @@
   ansible.builtin.set_fact:
     _beszel_gate_subnet: "{{ (_beszel_gate_inspect.stdout | from_json)[0].IPAM.Config[0].Subnet }}"
 
-# The Keycloak client backing the hub's own sign-in button. Rendered before the
-# app is added, because the relay's hook points the hub at it -- a provider
-# configured against a client the realm does not carry yet is a button that
-# 400s until the next converge.
-- name: "Beszel OIDC: render Keycloak client into realm config dir"
-  ansible.builtin.template:
-    src: "{{ playbook_dir }}/../reconcile/roles/keycloak/templates/realm-beszel.yaml.j2"
-    dest: "{{ keycloak_realm_host_dir }}/beszel.yaml"
-    owner: root
-    group: root
-    mode: "0644"
-  register: _beszel_realm_render
-
-- name: "Beszel OIDC: re-import realm config with the new client"
-  ansible.builtin.include_tasks:
-    file: ../../keycloak/tasks/realm_bootstrap.yml
-    apply:
-      tags: [beszel_realm]
-  when: _beszel_realm_render is changed
-  tags: [beszel_realm]
-
 # The values this converge owns, written into the app's .env. Its address:
 # with no domain entered yet `beszel_hostname` renders `beszel.`, and a URL
 # whose host ends in a dot is not a degraded address, it is a malformed one.
@@ -116,8 +97,8 @@
 # reads the header from the TCP peer only if the peer is inside
 # TRUSTED_PROXY_IPS, and trusts every peer when that is empty, so the two are
 # written together: the subnet is that of beszel_gate_network, which only the
-# gate and this hub join (read and checked above). The loopback publish and
-# beszel_network sit outside it, so a header sent from there signs no one in.
+# gate and this hub join (read and checked above). The loopback publish
+# sits outside it, so a header sent from there signs no one in.
 # An email with no hub record stays anonymous. Behind the gate the hub's own Log
 # out signs no one out; the gate's sign-out does.
 #
@@ -139,7 +120,7 @@
       TRUSTED_PROXY_IPS: "{{ _beszel_gate_subnet | trim }}"
       HUB_OIDC_ISSUER: "https://{{ keycloak_hostname }}/realms/{{ keycloak_realm }}"
 
-# No route of its own: the hub is on beszel_network and beszel_gate_network,
+# No route of its own: the hub is on beszel_gate_network,
 # which Traefik is not, so its one public path is its gate's route. Public
 # readiness (302 through oauth2-proxy) is verified by the aggregate probe in
 # main.yml.

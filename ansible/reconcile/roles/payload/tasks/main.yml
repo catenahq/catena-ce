@@ -159,12 +159,14 @@
           register: _payload_record_raw
 
         # A lookup, so it runs where ansible-playbook and the tree it runs are.
+        # --verify hashes a staged tree's files, so a staged file that differs
+        # from the image's record fails here instead of matching it.
         - name: "Payload: name the tree this converge runs, and the image's"
           ansible.builtin.set_fact:
             _payload_tree: >-
               {{ lookup('pipe', ansible_playbook_python | quote ~ ' '
-                 ~ (catena_payload_tree_root ~ '/ansible/helpers/tree_hash.py') | quote ~ ' '
-                 ~ catena_payload_tree_root | quote) | from_json }}
+                 ~ (catena_payload_tree_root ~ '/ansible/helpers/tree_hash.py') | quote
+                 ~ ' --verify ' ~ catena_payload_tree_root | quote) | from_json }}
             _payload_record: "{{ _payload_record_raw.content | b64decode | from_json }}"
 
         - name: "Payload: the tree and the image are not one version -- refusing to install"
@@ -196,7 +198,7 @@
         - name: "Payload: engines already installed from this image"
           ansible.builtin.debug:
             msg: >-
-              /usr/local/bin already carries the engines from
+              /usr/local/bin already links to the engines from
               {{ _payload_image_id.stdout | trim }} -- nothing to install.
           when: _payload_current | bool
 
@@ -213,7 +215,7 @@
         # each one in the manifest its prune reads, so a file an earlier image
         # left here would be installed again and never withdrawn.
         #
-        # The panel's self-update and its install-payload verb extract into the
+        # The panel's self-update extracts into the
         # same directory the same way (catena-admin
         # payload/engines/stackupdate/selfupdate.go, payloadStageDir).
         - name: "Payload: empty the stage directory"

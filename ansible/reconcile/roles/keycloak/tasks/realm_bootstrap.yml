@@ -77,13 +77,9 @@
     path: /var/lib/catena/keycloak-realm-settings-bootstrapped
   register: _kc_settings_marker
 
-# realm_bootstrap.yml is included from this role's tasks/main.yml and from the
-# roles that register an OIDC client of their own (oauth2_proxy, and the
-# infrastructure role's beszel.yml), which call back
-# here to re-import the realm after rendering that client. Ansible's template
-# lookup uses the CALLING role's templates/ dir, so a template named plainly
-# would not resolve from them. The realm file and the clients below use an
-# explicit playbook_dir-relative path so they work from any caller.
+# Every client file is rendered here, before the one import below, which reads
+# the whole dir: the realm is imported once per run. The realm file and the
+# clients use an explicit playbook_dir-relative path.
 #
 # Service-account client for the host-side dashboard-sync cron. Rendered
 # into the same /config dir so the keycloak-config-cli import below picks
@@ -131,6 +127,32 @@
     mode: "0644"
   when: catena_identity_probe_client_secret | default('') | length > 0
 
+# The client of the sign-in gates (reconcile/roles/oauth2_proxy). Absent while
+# the host has no domain: no gate is deployed then.
+- name: "Keycloak realm: render oauth2-proxy client"
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../reconcile/roles/keycloak/templates/realm-oauth2-proxy.yaml.j2"
+    dest: "{{ keycloak_realm_host_dir }}/oauth2-proxy.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  when: not (catena_public_surface_deferred | default(false) | bool)
+
+# The client behind the resource monitor's own sign-in button. It is in the
+# realm before the infrastructure role adds the monitor, which is pointed at it
+# as it is added: a provider configured against a client the realm does not
+# carry yet is a button that 400s until the next converge. Its secret comes from
+# the on-box store; the render fails while it is missing.
+- name: "Keycloak realm: render the resource monitor's client"
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../reconcile/roles/keycloak/templates/realm-{{ _kc_monitor_client }}.yaml.j2"
+    dest: "{{ keycloak_realm_host_dir }}/{{ _kc_monitor_client }}.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    _kc_monitor_client: beszel
+
 # In-container /health/ready re-probe immediately before the import.
 # tasks/validate.yml's probe is run AFTER this file (see main.yml
 # order); we duplicate the probe here so realm-bootstrap is safe to
@@ -139,9 +161,7 @@
 - name: "Keycloak realm: find running server container"
   ansible.builtin.shell: |
     set -o pipefail
-    docker ps --format '{{ "{{" }}.Names{{ "}}" }}' \
-      | grep -E '{{ keycloak_compose_name | swarm_container_regex(keycloak_server_service) }}' \
-      | head -n1
+    /usr/local/bin/catena-container {{ keycloak_compose_name | quote }} {{ keycloak_server_service | quote }}
   args:
     executable: /bin/bash
   register: _keycloak_realm_server_ct
@@ -158,7 +178,7 @@
   # exactly that window.
   ansible.builtin.shell: |
     set -o pipefail
-    ct=$(docker ps --format '{{ "{{" }}.Names{{ "}}" }}' | grep -E '{{ keycloak_compose_name | swarm_container_regex(keycloak_server_service) }}' | head -n1)
+    ct=$(/usr/local/bin/catena-container {{ keycloak_compose_name | quote }} {{ keycloak_server_service | quote }}) || exit $?
     [ -n "$ct" ] || { echo "no running keycloak container right now" >&2; exit 1; }
     docker exec "$ct" bash -c 'exec 3<>/dev/tcp/127.0.0.1/{{ keycloak_management_port }} && printf "GET {{ keycloak_health_path }} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && head -1 <&3 | grep -q 200 && echo 200'
   args:
@@ -229,7 +249,7 @@
     export KC_CLI_CLIENT_SECRET KC_CLI_PASSWORD
     client={{ keycloak_automation_client_id | quote }}
     server=http://localhost:{{ keycloak_internal_port }}
-    ct=$(docker ps --format '{{ "{{" }}.Names{{ "}}" }}' | grep -E '{{ keycloak_compose_name | swarm_container_regex(keycloak_server_service) }}' | head -n1) || true
+    ct=$(/usr/local/bin/catena-container {{ keycloak_compose_name | quote }} {{ keycloak_server_service | quote }}) || exit $?
     [ -n "$ct" ] || { echo "no running keycloak container right now" >&2; exit 1; }
     kc() { docker exec -e KC_CLI_CLIENT_SECRET -e KC_CLI_PASSWORD "$ct" /opt/keycloak/bin/kcadm.sh "$@"; }
     ready() { docker exec "$ct" bash -c 'exec 3<>/dev/tcp/127.0.0.1/{{ keycloak_management_port }} && printf "GET {{ keycloak_health_path }} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'; }
@@ -421,7 +441,7 @@
   register: _kc_realms
   changed_when: false
 
-# The realm's mail settings follow the panel's Settings > Outgoing mail while
+# The realm's mail settings follow the panel's Server settings > Mail while
 # they are the ones Catena wrote, which the realm records in an attribute; the
 # realm files declare `smtpServer` only then, and a change made in the realm's
 # Email tab stays (playbooks/filter_plugins/keycloak_mail_settings.py). The
@@ -620,9 +640,7 @@
 - name: "Keycloak realm: re-resolve the server container before cleanup"
   ansible.builtin.shell: |
     set -o pipefail
-    docker ps --format '{{ "{{" }}.Names{{ "}}" }}' \
-      | grep -E '{{ keycloak_compose_name | swarm_container_regex(keycloak_server_service) }}' \
-      | head -n1
+    /usr/local/bin/catena-container {{ keycloak_compose_name | quote }} {{ keycloak_server_service | quote }}
   args:
     executable: /bin/bash
   register: _keycloak_realm_server_ct
@@ -1164,11 +1182,11 @@
     msg: >-
       The mail settings of realm {{ keycloak_realm }} were changed in the Email
       tab of Keycloak's admin console, and this converge leaves them as they
-      are: Settings > Outgoing mail no longer changes them. To hand them back
-      to Settings, set the Email tab to exactly the values Settings > Outgoing
-      mail shows, or empty them on the server with kcadm update
+      are: Server settings > Mail no longer changes them. To hand them back
+      to Server settings, set the Email tab to exactly the values Server settings > Mail
+      shows, or empty them on the server with kcadm update
       realms/{{ keycloak_realm }} -s 'smtpServer={}' (the role README,
-      "Handing the realm's mail settings back to Settings").
+      "Handing the realm's mail settings back to Server settings").
   when: not (keycloak_smtp_write | bool)
 
 # Records the mail settings Catena wrote, once the realm holds them. kcadm
@@ -1244,7 +1262,7 @@
 - name: "Keycloak realm: record the sign-in flows"
   ansible.builtin.copy:
     dest: "{{ keycloak_flows_record }}"
-    content: "{{ keycloak_flow_generation | keycloak_flow_record(_kc_flow_executions.stdout | keycloak_flow_digests) | to_nice_json }}\n"
+    content: "{{ keycloak_flow_generation | keycloak_flow_record(_kc_flow_executions.stdout | keycloak_flow_digests, keycloak_signin_flows) | to_nice_json }}\n"
     owner: root
     group: root
     mode: "0644"

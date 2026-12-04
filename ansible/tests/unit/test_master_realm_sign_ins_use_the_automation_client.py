@@ -9,9 +9,8 @@ kcadm reads KC_CLI_CLIENT_SECRET when it is given a client and no secret, and
 KC_CLI_PASSWORD when it is given a user and no password (BaseConfigCredentialsCmd,
 Keycloak 26.6.7); keycloak-config-cli takes the client-credentials grant from
 KEYCLOAK_GRANTTYPE, KEYCLOAK_CLIENTID and KEYCLOAK_CLIENTSECRET
-(KeycloakConfigProperties, keycloak-config-cli 6.5.1) and sends the secret as is
-in an HTTP Basic header, which Keycloak form-decodes, so the import is given it
-form-encoded. `docker exec -e NAME` and
+(KeycloakConfigProperties, keycloak-config-cli 6.6.0) and encodes the secret for
+Keycloak itself, so both are given it as is. `docker exec -e NAME` and
 `docker run -e NAME` forward a variable from the client's environment.
 
 One task signs in with the admin's password: the one that creates the
@@ -31,7 +30,6 @@ import os
 import stat
 import subprocess
 import textwrap
-import urllib.parse
 from pathlib import Path
 
 import pytest
@@ -46,7 +44,6 @@ ROLE = ANSIBLE / "reconcile" / "roles" / "keycloak"
 TASKS = ROLE / "tasks"
 BOOTSTRAP_STEP = "the automation client exists"
 CLIENT_STDIN = "{{ keycloak_automation_client_secret }}"
-IMPORT_STDIN = "{{ keycloak_automation_client_secret | urlencode }}"
 
 add_all_plugin_dirs(str(ANSIBLE / "playbooks"))
 
@@ -96,8 +93,7 @@ def test_every_sign_in_but_the_clients_creation_is_the_client_s():
         if BOOTSTRAP_STEP in task["name"]:
             continue
         assert "admin_password" not in text and "--user" not in text, where
-        imports = "keycloak_config_cli_image" in text
-        assert _args(task).get("stdin") == (IMPORT_STDIN if imports else CLIENT_STDIN), where
+        assert _args(task).get("stdin") == CLIENT_STDIN, where
         assert "--client" in text or "KEYCLOAK_GRANTTYPE=client_credentials" in text, where
 
 
@@ -122,7 +118,7 @@ def test_the_import_signs_in_with_the_client_credentials_grant():
     assert "KEYCLOAK_CLIENTID={{ keycloak_automation_client_id }}" in argv
     assert not any(str(a).startswith(("KEYCLOAK_USER", "KEYCLOAK_PASSWORD")) for a in argv)
     sent = _template(command["stdin"], {"keycloak_automation_client_secret": SECRET})
-    assert "+" not in sent and urllib.parse.unquote_plus(sent) == SECRET
+    assert sent == SECRET
     out = subprocess.run(argv[:4] + ["printenv", "KEYCLOAK_CLIENTSECRET"],
                          input=sent + "\n", text=True, capture_output=True, check=True)
     assert out.stdout == sent + "\n"
@@ -145,6 +141,9 @@ FAKE_DOCKER = textwrap.dedent('''\
         # attempt after the `down` first ones.
         state["up"] = state["down"] <= 0
         state["down"] -= 1
+        print("keycloak_server.1.abc")
+        done()
+    if args[:2] == ["service", "ps"]:
         print("keycloak_server.1.abc")
         done()
     assert args[0] == "exec", args
@@ -243,7 +242,9 @@ def _script(task: dict, **extra) -> str:
         "admin_email": ADMIN, "_kc_recorded_admin_email": "",
         "keycloak_automation_token_lifespan_s": LIFESPAN, **extra,
     }
-    return _template(task["ansible.builtin.shell"], variables)
+    script = _template(task["ansible.builtin.shell"], variables)
+    return script.replace("/usr/local/bin/catena-container",
+                          "bash " + str(ANSIBLE / "scripts" / "catena-container.sh"))
 
 
 def _run(tmp_path: Path, task: dict, realm: dict, stdin: str, **extra):
@@ -506,7 +507,7 @@ def test_every_other_master_realm_session_is_the_shared_sign_in():
 
 def test_the_shared_sign_in_reruns_its_lookup_and_can_be_left_to_the_caller():
     task = _named(TASKS / "_master_login.yml", "signs in to the master realm")
-    assert "docker ps" in task["ansible.builtin.shell"]
+    assert "catena-container" in task["ansible.builtin.shell"]
     assert task["until"] == "_kc_master_login.rc == 0"
     export = _named(TASKS / "realm_export.yml", "kcadm login to master")
     assert export["vars"] == {"kc_master_login_optional": True}

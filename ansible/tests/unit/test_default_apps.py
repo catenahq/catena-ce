@@ -328,7 +328,7 @@ def test_the_running_flag_is_read_from_the_swarm_service():
 def test_the_gate_network_is_a_capability_name():
     gv = _group_vars()
     assert gv["beszel_gate_network"] == "catena-beszelgate"
-    for key in ("beszel_network", "beszel_gate_network"):
+    for key in ("beszel_gate_network",):
         assert re.fullmatch(r"catena-[a-z]+", gv[key]), (key, gv[key])
 
 
@@ -358,7 +358,7 @@ def test_the_overlays_are_the_contracts_networks():
     gv = _group_vars()
     networks = {n for entry in CONTRACT.values()
                 for svc in entry["services"].values() for n in (svc.get("networks") or {})}
-    for key in ("beszel_network", "beszel_gate_network", "alert_network"):
+    for key in ("beszel_gate_network", "alert_network"):
         assert gv[key] in networks, key
     gate = CONTRACT["beszel"]["services"]["app"]["networks"][gv["beszel_gate_network"]]
     assert gate == [_defaults()["beszel_hub_network_alias"]]

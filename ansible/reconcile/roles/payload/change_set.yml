@@ -1,0 +1,37 @@
+---
+# The engines are written by install-ee-payload.sh, which no ledger callback
+# sees, so the installed files are a probe (helpers/change_set.py): each path
+# the payload manifest lists, read against the hash or link it recorded, and the
+# installed-image marker. A file removed or changed on the host selects this
+# unit, and its run installs the engines again.
+units:
+  payload:
+    tags: [payload]
+    probes:
+      - name: installed-engines
+        argv:
+          - python3
+          - -I
+          - -c
+          - |
+            import hashlib, json, os
+            def state(e):
+                p = e["path"]
+                if "link" in e:
+                    return "ok" if os.path.islink(p) and os.readlink(p) == e["link"] else "moved"
+                try:
+                    with open(p, "rb") as fh:
+                        return "ok" if hashlib.sha256(fh.read()).hexdigest() == e.get("sha256") else "changed"
+                except OSError:
+                    return "missing"
+            try:
+                entries = json.load(open("/var/lib/catena/payload-manifest.json")).get("entries") or []
+            except (OSError, ValueError):
+                entries = []
+            for e in sorted(entries, key=lambda e: e.get("path", "")):
+                if isinstance(e, dict) and e.get("path"):
+                    print(e["path"], state(e))
+            try:
+                print("marker", open("/etc/catena/.payload-image").read().strip())
+            except OSError:
+                print("marker missing")

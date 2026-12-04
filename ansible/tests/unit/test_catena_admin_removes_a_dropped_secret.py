@@ -87,7 +87,8 @@ def test_validate_fails_on_a_panel_secret_outside_the_declared_bases():
     render = lambda names: env.compile_expression(  # noqa: E731
         expr.removeprefix("{{").removesuffix("}}").strip())(
             _ca_val_secrets={"stdout_lines": names},
-            catena_admin_secret_specs=[{"base": "catena_admin_gate_secret"}])
+            catena_admin_secret_specs=[{"base": "catena_admin_gate_secret"}],
+            catena_admin_registry_secret_specs=[])
     gate = svc.secret_name("catena_admin_gate_secret", "v")
     old = svc.secret_name("catena_admin_old_key", "v")
     other = svc.secret_name("oauth2-proxy-status", "v")

@@ -26,12 +26,6 @@
       ],
       "reason": "A test that the wiring of a removed monitor is gone from the tree has to name it."
     },
-    "ansible/tests/unit/test_swarm_naming.py": {
-      "names": [
-        "nextcloud"
-      ],
-      "reason": "sample"
-    },
     "ansible/tests/unit/test_the_tree_needs_no_collections.py": {
       "names": [
         "jitsi",

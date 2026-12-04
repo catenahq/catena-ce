@@ -51,6 +51,7 @@ End-to-end coverage:
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 
 
@@ -102,6 +103,40 @@ def secret_name(base, value):
     """
     digest = hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:8]
     return f"{base}-{digest}"
+
+
+REGISTRY_ENV_PREFIX = "CATENA_REGISTRY_AUTH_"
+_DOCKER_HUB_HOSTS = {"index.docker.io", "registry-1.docker.io"}
+
+
+def registry_secret_specs(logins):
+    """One secret spec per private-registry login, from {host: "user:token"}
+    (a mapping, or its JSON text). Each is mounted as CATENA_REGISTRY_AUTH_<HOST>,
+    the key catena-admin looks a registry up by (payload/engines/swarm/registry.go
+    RegistryKey): the host upper-cased, every character outside letters and digits
+    an underscore, Docker Hub as docker.io. A blank login is dropped; one that is
+    not user:token raises, naming the host and never the value.
+    """
+    if isinstance(logins, str):
+        logins = json.loads(logins) if logins.strip() else {}
+    out = []
+    for host, login in sorted((logins or {}).items()):
+        login = str(login or "").strip()
+        if not login:
+            continue
+        user, _, token = login.partition(":")
+        if not user or not token:
+            raise ValueError(f"the registry login for {host} is not user:token")
+        name = host.strip()
+        if name.lower() in _DOCKER_HUB_HOSTS:
+            name = "docker.io"
+        suffix = re.sub(r"[^A-Z0-9]", "_", name.upper())
+        out.append({
+            "base": f"catena_admin_registry_{suffix.lower()}",
+            "target": REGISTRY_ENV_PREFIX + suffix,
+            "value": login,
+        })
+    return out
 
 
 def secret_entries(specs):
@@ -245,8 +280,8 @@ def catena_admin_service_argv(spec):
     if group:
         # The recovery export dir is mode 0750 owned root:<group>. The image
         # runs USER nonroot, which is neither the owner nor in that group, so
-        # without this the Recovery tab renders an empty list even when the
-        # host wrote a recovery zip.
+        # without this the Downloads card of Restore > This server's backups
+        # lists nothing even when the host wrote a recovery zip.
         argv.append(f"--group={group}")
 
     for source, destination, readonly in _MOUNTS:
@@ -370,6 +405,7 @@ def catena_admin_network_drift(inspect, network_ids):
 class FilterModule:
     def filters(self):
         return {
+            "catena_registry_secret_specs": registry_secret_specs,
             "swarm_secret_entries": secret_entries,
             "swarm_secrets_unmounted": secrets_unmounted,
             "swarm_secrets_outside_bases": secrets_outside_bases,

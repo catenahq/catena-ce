@@ -363,6 +363,30 @@ def test_the_gate_secret_reaches_the_panel_as_a_swarm_secret():
     assert "catena_admin_gate_secret" in specs["CATENA_ADMIN_GATE_SECRET"]["value"]
 
 
+def test_a_registry_login_becomes_the_key_the_panel_looks_a_registry_up_by():
+    specs = _plugin().registry_secret_specs({
+        "ghcr.io": "bot:tok",
+        "localhost:5000": "u:p",
+        "index.docker.io": "hub:pw",
+        "empty.example": " ",
+    })
+    assert {s["target"]: s["value"] for s in specs} == {
+        "CATENA_REGISTRY_AUTH_DOCKER_IO": "hub:pw",
+        "CATENA_REGISTRY_AUTH_GHCR_IO": "bot:tok",
+        "CATENA_REGISTRY_AUTH_LOCALHOST_5000": "u:p",
+    }
+    entries = _plugin().secret_entries(specs)
+    env = _plugin().catena_admin_full_env(_spec(secrets=entries))
+    assert env["CATENA_REGISTRY_AUTH_GHCR_IO_FILE"] == "/run/secrets/CATENA_REGISTRY_AUTH_GHCR_IO"
+    assert "bot:tok" not in str(env)
+
+
+def test_a_registry_login_without_a_token_is_refused_without_naming_it():
+    with pytest.raises(ValueError) as err:
+        _plugin().registry_secret_specs({"ghcr.io": "bot-only"})
+    assert "ghcr.io" in str(err.value) and "bot-only" not in str(err.value)
+
+
 def test_the_settle_check_is_not_a_retry():
     """One re-application would hide exactly the bug this looks for: the spec
     would be rewritten, docker would no-op again, and the second pass would

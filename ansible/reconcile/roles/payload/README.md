@@ -38,7 +38,9 @@ exists.
 5. Refuses, before anything is copied out or run, an image built from another
    catena-ce tree than the one running this converge: it compares the hash the
    image records in `/usr/local/share/catena-ce/VENDOR.json` with this tree's,
-   both named by `helpers/tree_hash.py`. Engines under another version's roles
+   both named by `helpers/tree_hash.py`; a staged tree is named by hashing its
+   files (`--verify`), so a file changed after staging is refused too. Engines
+   under another version's roles
    leave a file one version hands to the other with no owner.
 6. Resolves the image ID and compares it with `/etc/catena/.payload-image`.
    Equal means the installed engines already came from this image and the role
@@ -60,16 +62,21 @@ runs, by digest. This role installs the engines from it, and
 `reconcile/roles/catena-admin` reconciles the panel's service to the same image
 several roles later.
 
-`install-ee-payload.sh` installs binaries, python lib modules, dispatch
-drop-ins and systemd units, and does NOT enable any unit. Enabling is the
-`catena-daily` engine's job, which keeps install and activate two separate
-observable steps.
+`install-ee-payload.sh` copies the payload into its own release folder,
+`/usr/local/lib/catena-releases/<id>/`, named by a hash of its content, then
+switches the host to it: `/usr/local/bin/catena-*` and
+`/usr/local/lib/catena/*` are links through
+`/usr/local/lib/catena-releases/current`, which one rename points at the new
+folder. It copies the dispatch drop-ins and systemd units, and does NOT enable
+any unit. Enabling is the `catena-daily` engine's job, which keeps install and
+activate two separate observable steps.
 
 ## The stage directory
 
 Root runs the installer, and the installer installs whatever the tree holds:
-binaries into `/usr/local/bin`, units into `/etc/systemd/system`, and dispatch
-drop-ins into `/etc/catena/admin-actions.d`, which the root dispatcher sources.
+the engines root runs through `/usr/local/bin`, units into
+`/etc/systemd/system`, and dispatch drop-ins into
+`/etc/catena/admin-actions.d`, which the root dispatcher sources.
 So the tree comes out of the digest-checked image, as root, into a directory
 only root writes. The panel is built with no root and no docker socket so that
 a compromise of it does not become host root; a tree it could write would hand
@@ -79,8 +86,8 @@ The directory is emptied before every extract. The installer records each
 file it installs in the manifest its prune reads, so a file an earlier image
 left in the tree would be installed again and never withdrawn.
 
-The panel's self-update and its `install-payload` verb (catena-admin
-`payload/engines/stackupdate/selfupdate.go`) extract into the same directory
+The panel's self-update (catena-admin
+`payload/engines/stackupdate/selfupdate.go`) extracts into the same directory
 the same way.
 
 `tasks/validate.yml` checks that the marker holds the ID of the image this tree
@@ -99,6 +106,11 @@ The marker holds an image ID, not a timestamp or a bare "installed" flag:
   `catena-daily` carrying the run's operator public key; an unconditional
   reinstall would replace it with an unstamped build and the scenario would
   then pass or fail for a reason unrelated to what it asserts.
+
+A configuration run that applies only what changed selects this role when the
+installed engines no longer match the payload manifest or the marker moved:
+[change_set.yml](change_set.yml) declares them as a probe, because the
+installer writes them where no ledger record sees.
 
 ## Variables
 

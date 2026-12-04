@@ -40,7 +40,7 @@ def test_the_rerun_follows_the_settled_reconcile():
         "started joins a run already in flight and reports work done before "
         "the panel moved"
     )
-    assert "_ca_reconcile is changed" in task["when"]
+    assert any("_ca_reconcile is changed" in w for w in task["when"])
 
 
 def test_the_rerun_is_gated_on_the_fact_the_infrastructure_role_pins():
@@ -48,3 +48,16 @@ def test_the_rerun_is_gated_on_the_fact_the_infrastructure_role_pins():
     task = _tasks(_DEPLOY)[_named(_tasks(_DEPLOY), "re-run dashboard-sync")]
     assert any("_dashboard_sync_present" in w for w in task["when"])
     assert "_dashboard_sync_present" in _SYNC.read_text()
+
+
+def test_a_run_without_the_infrastructure_role_reads_the_unit_file():
+    """The fact is unset when the infrastructure role is not in the run, and
+    the re-run must not be skipped for that."""
+    tasks = _tasks(_DEPLOY)
+    task = tasks[_named(tasks, "re-run dashboard-sync")]
+    stat = tasks[_named(tasks, "is the dashboard-sync unit on the host")]
+    register = stat["register"]
+    assert stat["ansible.builtin.stat"]["path"].endswith("{{ dashboard_sync_unit }}.service")
+    assert any(f"default({register}.stat.exists)" in w for w in task["when"])
+    assert _named(tasks, "is the dashboard-sync unit on the host") < _named(
+        tasks, "re-run dashboard-sync")

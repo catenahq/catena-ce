@@ -58,8 +58,8 @@ Beszel sits behind its own oauth2-proxy, rendered by
 `reconcile/roles/oauth2_proxy` before this role runs, and its only
 public route is its gate's.
 
-Beszel's hub signs in any realm user who reaches it, so it is on `beszel_network`
-and `beszel_gate_network` alone. Only the hub's gate joins `beszel_gate_network`.
+Beszel's hub signs in any realm user who reaches it, so it is on `beszel_gate_network`
+alone. Only the hub's gate joins `beszel_gate_network`.
 The hub opens signed in as the email its gate sets (`TRUSTED_AUTH_HEADER`),
 for peers inside that network's subnet alone (`TRUSTED_PROXY_IPS`): the
 converge reads the subnet before the hub deploys and stops unless it is exactly
@@ -91,7 +91,9 @@ and reverts each default app it moved, with the copies the update engine kept.
 ## Catalog app wiring
 
 - The public-URL probe of the gated services, and the intent-driven check that
-  every gated client app denies an anonymous request.
+  every gated client app denies an anonymous request
+  (`tasks/verify_gated_client_apps.yml`), which the catena-admin role runs once
+  `catena-apps resettle` has moved the apps to the store's domain.
 
 ## Sync lanes
 
@@ -108,9 +110,9 @@ domain. The check reads the applications off the app intent itself.
 
 The off-site heartbeat (`catena-heartbeat`, catena-admin payload) probes the
 Beszel hub and the alert intake on their loopback publishes and calls the
-outside monitoring address saved in Settings > Alerts. This role renders its
+outside monitoring address saved in Monitoring > Alert settings. This role renders its
 `/etc/catena/heartbeat.env`; catena-schedule enables its timer while the
-Schedules page's `heartbeat` lane is on.
+`heartbeat` lane of Monitoring > Alert settings is on.
 
 ## Inputs
 

@@ -38,9 +38,10 @@ Provision Keycloak as the stack's IdP (Phase Two distribution).
      keeping their passwords and second factors: the realm seed keys the
      realm account on it, and the master realm's second factor is asked of
      the master account named by it.
-   - `realm-vps.yaml.j2` plus the service-account clients render into
-     `/etc/catena/keycloak/realms` (parent dir 0700) and import on every
-     converge: the four-tier groups (`admin`, `staff`, `client`,
+   - `realm-vps.yaml.j2`, the service-account clients, the client of the
+     sign-in gates (once the host has a domain) and the resource monitor's client render
+     into `/etc/catena/keycloak/realms` (parent dir 0700) and import once on
+     every converge: the four-tier groups (`admin`, `staff`, `client`,
      `visitor`), the `groups` client scope, the
      two sign-in flows applications are bound to by tier with a client scope
      named after each, the realm's browser flow `catena-browser` (the same
@@ -54,7 +55,7 @@ Provision Keycloak as the stack's IdP (Phase Two distribution).
    - After the import, with kcadm, it turns the master realm's lockout on (a
      growing pause after repeated wrong passwords, capped at 15 minutes, as in
      this realm) and asks the master admin to set up a one-time code at their
-     next sign-in while they hold none, and, while Settings requires a second
+     next sign-in while they hold none, and, while Security > Sign-in requires a second
      factor, every other master-realm user holding the admin role (the
      automation client's service account excepted; see "Lifting a master-realm
      lockout or a lost second factor").
@@ -152,9 +153,9 @@ delete, stays with a note, for a later converge.
   minted on the box.
 - `keycloak_db_password` -- written into the catena-postgres user.
 - `cfg_smtp_provider`, `cfg_smtp_host`, `cfg_smtp_port`, `cfg_smtp_user`,
-  `cfg_smtp_sender` and `smtp_password` -- Settings > Mail, resolved by the
+  `cfg_smtp_sender` and `smtp_password` -- Server settings > Mail, resolved by the
   `catena_smtp_resolve` filter (`defaults/main.yml`).
-- `cfg_identity_enforce_mfa` -- Settings > Sign-in requirements.
+- `cfg_identity_enforce_mfa` -- Security > Sign-in.
 
 ## Idempotency
 
@@ -164,8 +165,10 @@ delete, stays with a note, for a later converge.
   the files declare and deletes nothing (`IMPORT_MANAGED_*=NO_DELETE`); a
   declared user keeps the groups and realm roles given to it by hand
   (`IMPORT_USERS_MERGE_*`). Inside a declared object it is exact, so the files
-  declare only what Catena owns, and the next converge reverts a hand edit
-  there:
+  declare only what Catena owns, and the next run of the whole configuration
+  (Apply all in Server settings, or the scheduled run) reverts a hand edit
+  there; Apply changed runs this role only when its own inputs changed, and a
+  hand edit in Keycloak is not one of them:
   - the two sign-in flows, `catena-browser` and the realm's binding to it (a
     hand edit of a flow is replaced by a new version, above), the
     post-broker-login flow and their step settings, which decide who may sign
@@ -176,9 +179,9 @@ delete, stays with a note, for a later converge.
     addresses among them, and each service account's client roles, which
     hold it to least privilege;
   - the MFA required action and the security posture, which the panel's
-    Settings own;
+    Security > Sign-in tab owns;
   - the master realm's lockout switch, and its admin's second factor while
-    they hold none (every master admin's, while Settings requires one).
+    they hold none (every master admin's, while Security > Sign-in requires one).
 - Everything else survives a converge: hand-made roles, groups, departments,
   clients, flows and their settings, roles mapped to `/admin` or `/staff` or
   added to a tier role, scopes added to the realm's default client scopes,
@@ -198,7 +201,7 @@ delete, stays with a note, for a later converge.
   stays. On a realm seeded before the record, a name equal to the seed's for
   the current domain, or the seed's empty one from a host with no domain yet,
   counts as Catena's (`playbooks/filter_plugins/keycloak_signin_name.py`).
-- The realm's mail settings follow Settings > Outgoing mail while they are the
+- The realm's mail settings follow Server settings > Mail while they are the
   ones Catena wrote, which the realm records in its `catenaMailSettings`
   attribute as a fingerprint of the settings Keycloak returns (the stored
   password is not among them). Before the imports the converge reads the
@@ -207,7 +210,7 @@ delete, stays with a note, for a later converge.
   or holds the record's. Mail settings changed in the realm's Email tab after
   that stay: the import declares none, keycloak-config-cli sends no
   `smtpServer` and Keycloak keeps the realm's, and the converge says so.
-  Handing them back to Settings is described below. A hand edit that changes
+  Handing them back to Server settings is described below. A hand edit that changes
   only the password cannot be seen, and the next converge writes the panel's
   password over it (`playbooks/filter_plugins/keycloak_mail_settings.py`).
 
@@ -233,25 +236,26 @@ kc delete "attack-detection/brute-force/users/$id" -r master
 ```
 
 or remove a lost one-time code (`get "users/$id/credentials"` lists it with
-type `otp`); the next converge asks the admin to set up a new one:
+type `otp`), then press Apply all in Server settings, or wait for the scheduled
+run: the admin is asked to set up a new one at the next sign-in:
 
 ```sh
 kc delete "users/$id/credentials/<credential id>" -r master
 ```
 
-## Handing the realm's mail settings back to Settings
+## Handing the realm's mail settings back to Server settings
 
 The Email tab of the realm's settings in Keycloak's admin console has no control
 to clear its fields. With kcadm signed in as in the first block above, empty the
-realm's mail settings; the next converge writes the ones Settings > Outgoing
-mail shows and records them:
+realm's mail settings, then press Apply all in Server settings, or wait for the
+scheduled run: it writes the ones Server settings > Mail shows and records them:
 
 ```sh
 kc update realms/vps -s 'smtpServer={}'
 ```
 
-Setting the Email tab to exactly the values Settings > Outgoing mail shows works
-too: the converge after it records them.
+Setting the Email tab to exactly the values Server settings > Mail shows works
+too: the next Apply all, or the scheduled run, records them.
 
 ## Related
 

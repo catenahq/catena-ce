@@ -1,0 +1,24 @@
+---
+# The images this tree deploys through its own roles, so a panel update downloads
+# them before it changes anything. Run on the controller against no host:
+#
+#   ansible-playbook playbooks/release_images.yml
+#
+# prints `catena_release_images`: every image reference, the pins in
+# /etc/catena/config.json applied when the run is given `catena_image_pins`.
+# The panel's own image comes from the update itself, and the images the tier-1
+# engine deploys are named in catena-admin.
+- name: List the images this tree deploys
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../reconcile/roles/keycloak/defaults/main.yml
+    - ../reconcile/roles/oauth2_proxy/defaults/main.yml
+  vars:
+    catena_release_images: >-
+      {{ [keycloak_image, keycloak_config_cli_image, oauth2_proxy_image] | unique | sort }}
+  tasks:
+    - name: "Images: the references the roles deploy"
+      ansible.builtin.debug:
+        var: catena_release_images

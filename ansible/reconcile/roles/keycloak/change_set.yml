@@ -1,0 +1,24 @@
+---
+# The two parts of this role a configuration run selects on their own
+# (helpers/change_set.py). A file no unit claims is both units'.
+units:
+  keycloak_compose:
+    tags: [keycloak_db, keycloak_compose, keycloak_health]
+    files:
+      - tasks/deploy.yml
+      - tasks/provision_db.yml
+      - tasks/validate.yml
+      - templates/keycloak.*
+      - templates/provision-db.sql.j2
+      - files/*
+      - provider/*
+  keycloak_realm:
+    tags: [keycloak_realm, keycloak_group_migration, keycloak_realm_export]
+    # A rebuilt sign-in flow has a new id, which the infrastructure role writes
+    # into the dashboard-sync env file.
+    with: [infrastructure]
+    files:
+      - tasks/_*.yml
+      - tasks/migrate_groups.yml
+      - tasks/realm_*.yml
+      - templates/realm-*
