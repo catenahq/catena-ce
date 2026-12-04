@@ -33,7 +33,7 @@
   # reports it. Blank values are dropped -- the shell's env fallback is the
   # documented degraded path, an empty secret file is not.
   ansible.builtin.set_fact:
-    _ca_secrets: "{{ catena_admin_secret_specs | swarm_secret_entries }}"
+    _ca_secrets: "{{ (catena_admin_secret_specs + catena_admin_registry_secret_specs) | swarm_secret_entries }}"
   no_log: true
   when: catena_admin_deploy_from_converge | bool
 
@@ -86,10 +86,8 @@
       # touches. A
       # value that needs to survive belongs in /etc/catena/config.json.
       env:
-        # :8000 to match the oauth2-proxy upstream and the dash.<zone> route;
-        # the image default is :8080. Still passed, because moving it means
-        # moving the Dockerfile ENV, the EXPOSE and the published port mapping
-        # together -- declared in ops automation/audit/panel_env.yml until then.
+        # The port the oauth2-proxy upstream and the dash.<zone> route are
+        # rendered from; the image's own default is the same :8000.
         CATENA_ADMIN_ADDR: ":{{ catena_admin_internal_port }}"
         CATENA_ADMIN_DIRECT_ADDR: ":{{ catena_admin_direct_port }}"
         CATENA_ADMIN_LOCAL_USER: "{{ admin_email }}"
@@ -368,7 +366,7 @@
 - name: "Catena-admin: remove the swarm secrets no service mounts"
   ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/swarm_secrets_prune.yml"
   vars:
-    swarm_secret_bases: "{{ catena_admin_secret_specs | map(attribute='base') | list }}"
+    swarm_secret_bases: "{{ (catena_admin_secret_specs + catena_admin_registry_secret_specs) | map(attribute='base') | list }}"
     swarm_secret_prefix: catena_admin_
   when: catena_admin_deploy_from_converge | bool
 
@@ -402,11 +400,13 @@
     - _ca_resettle.rc | default(0) != 0
 
 # A panel whose env moved forwards Keycloak calls under a different public auth
-# hostname. dashboard-sync already ran in this converge
-# (reconcile/roles/infrastructure), against the pre-reconcile panel, so run it
-# again now and the sign-in entries and routes follow in this converge
-# rather than on the next timer tick. restarted, not started: a start joins a
-# run that is already in flight and reports work done before the panel moved.
+# hostname, and an application the resettle above deployed may answer on a new
+# address. dashboard-sync already ran in this converge
+# (reconcile/roles/infrastructure), against the pre-reconcile panel and the
+# applications' old addresses, so run it again now and the sign-in entries and
+# routes follow in this converge rather than on the next timer tick. restarted,
+# not started: a start joins a run that is already in flight and reports work
+# done before the panel or the applications moved.
 # The infrastructure role says whether the reconciler is here; a run that did
 # not include it reads the unit file the payload installs.
 - name: "Catena-admin: is the dashboard-sync unit on the host"
@@ -420,9 +420,25 @@
     state: restarted
   changed_when: false
   when:
-    - catena_admin_deploy_from_converge | bool
-    - _ca_reconcile is changed
+    - (catena_admin_deploy_from_converge | bool and _ca_reconcile is changed) or _ca_resettle is changed
     - _dashboard_sync_present | default(_ca_dashboard_sync_unit.stat.exists) | bool
+
+# The client applications' gates are verified on the addresses the resettle and
+# dashboard-sync above left them on, gated on the edge as the infrastructure
+# role's probe of Catena's own gated tools is (reconcile/roles/infrastructure
+# tasks/main.yml): while the tunnel is deferred no public address serves. Tagged
+# for both roles, so a change set that runs either one verifies them, and edge,
+# which a restore skips.
+- name: "Catena-admin: verify the client applications' gates"
+  ansible.builtin.include_role:
+    name: infrastructure
+    tasks_from: verify_gated_client_apps.yml
+    apply:
+      tags: [verify_gated, edge, infrastructure, catena_admin]
+  when:
+    - _infra_edge_up | default(false) | bool
+    - not (catena_public_surface_deferred | default(false) | bool)
+  tags: [verify_gated, edge, infrastructure, catena_admin]
 
 # Make the host match what the config store says about scheduling.
 #

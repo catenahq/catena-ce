@@ -14,7 +14,7 @@
   "ansible/reconcile/roles/catena-admin/templates/managed-services.json.j2": 1,
   "ansible/reconcile/roles/infrastructure/README.md": 14,
   "ansible/reconcile/roles/infrastructure/defaults/main.yml": 21,
-  "ansible/reconcile/roles/infrastructure/tasks/beszel.yml": 52,
+  "ansible/reconcile/roles/infrastructure/tasks/beszel.yml": 44,
   "ansible/reconcile/roles/infrastructure/tasks/default_apps.yml": 3,
   "ansible/reconcile/roles/infrastructure/tasks/main.yml": 12,
   "ansible/reconcile/roles/infrastructure/tasks/swarm_stack.yml": 1,

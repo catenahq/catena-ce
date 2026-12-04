@@ -182,3 +182,20 @@
       - "'Storage=persistent' in (_hm_journald.content | b64decode)"
       - "'Seal=yes' in (_hm_journald.content | b64decode)"
     fail_msg: "journald's catena drop-in no longer keeps the journal persistent and sealed"
+
+# The resolver answers no multicast name query: nothing listens on LLMNR's 5355.
+- name: "validate/host_maintenance: LLMNR listeners"
+  ansible.builtin.command: ss -lnH sport = :5355
+  register: _check_llmnr
+  changed_when: false
+  failed_when: false
+
+- name: "validate/host_maintenance: no LLMNR responder"
+  ansible.builtin.assert:
+    that:
+      - _check_llmnr.rc == 0
+      - _check_llmnr.stdout | trim | length == 0
+    fail_msg: >-
+      Port 5355 (LLMNR) is listening: {{ _check_llmnr.stdout_lines | join(' | ') }}.
+      /etc/systemd/resolved.conf.d/10-catena.conf should hold LLMNR=no;
+      `systemctl try-restart systemd-resolved` applies it.

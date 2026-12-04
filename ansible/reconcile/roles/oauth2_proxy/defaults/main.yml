@@ -46,8 +46,8 @@ oauth2_proxy_config_target: "oauth2-proxy.cfg"
 
 # --- Keycloak client wiring ---
 # The static client lives in reconcile/roles/keycloak/templates/realm-oauth2-proxy.yaml.j2
-# (rendered by THIS role via realm_client.yml + reapplied via the
-# keycloak-config-cli re-import). client_id is fixed; client_secret is
+# (rendered and imported by reconcile/roles/keycloak/tasks/realm_bootstrap.yml).
+# client_id is fixed; client_secret is
 # minted on-box into the config store.
 oauth2_proxy_client_id: "oauth2-proxy"
 

@@ -35,8 +35,11 @@
   when: not (_infra_payload_expected | bool)
 
 - name: "validate/infrastructure: stat the payload-shipped reconciler"
+  # The payload installs it as a link into the current release folder: the type
+  # and mode checked are the reconciler's, not the link's.
   ansible.builtin.stat:
     path: "{{ dashboard_sync_script_path }}"
+    follow: true
   register: _infra_dashboard_sync
   when: _infra_payload_expected | bool
 

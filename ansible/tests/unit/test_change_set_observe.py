@@ -37,6 +37,15 @@ def test_a_removed_service_selects_its_unit_only_and_names_it(host):
     assert got["reasons"]["swarm"] == ["service catena-swarm-svc is missing"]
 
 
+def test_a_removed_service_is_named_missing_in_docker_29s_words(host):
+    """docker 29 writes `no such service: <name>`."""
+    host.machine.no_such_service = "no such service: {n}\n"
+    del host.machine.specs["catena-swarm-svc"]
+    got = host.plan()
+    assert got["units"] == ["swarm"]
+    assert got["reasons"]["swarm"] == ["service catena-swarm-svc is missing"]
+
+
 def test_a_service_changed_by_hand_selects_its_unit(host):
     host.machine.specs["catena-swarm-svc"] = {"image": "swarm:2"}
     assert host.plan()["reasons"] == {"swarm": ["service catena-swarm-svc changed"]}

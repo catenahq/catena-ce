@@ -65,6 +65,11 @@ catena_admin_secret_specs:
     target: CATENA_KEYCLOAK_FORWARD_TOKEN
     value: "{{ catena_keycloak_forward_token | default('') }}"
 
+# One more secret per private-registry login in the store's `registry_logins`
+# (host -> user:token), mounted as CATENA_REGISTRY_AUTH_<HOST>, the key the
+# panel's image pulls, deploys and update checks look a registry up by.
+catena_admin_registry_secret_specs: "{{ registry_logins | default({}) | catena_registry_secret_specs }}"
+
 # Supplementary group. The recovery export dir is 0750 root:1000 (gid 1000
 # is the shared recovery-downloads group) and the image runs USER nonroot,
 # so without this the Downloads card of Restore > This server's backups

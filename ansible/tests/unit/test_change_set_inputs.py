@@ -70,14 +70,23 @@ def test_a_role_file_marks_its_unit_and_the_units_that_include_it(tree, tmp_path
     assert _moved(before, _inputs(tree, tmp_path, machine)) == {"swarm"}
 
 
-def test_a_role_another_role_includes_by_path_marks_the_includer(tree, tmp_path, machine):
-    """oauth2_proxy and infrastructure render files of the keycloak role."""
+def test_a_realm_client_file_marks_the_realm_unit_alone(tree, tmp_path, machine):
+    """The keycloak role renders and imports every realm client file."""
     before = _inputs(tree, tmp_path, machine)
     _append(tree / "ansible" / "reconcile" / "roles" / "keycloak" / "templates"
-            / "realm-admin-panel.yaml.j2", "\n# edited\n")
+            / "realm-oauth2-proxy.yaml.j2", "\n# edited\n")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == {"keycloak_realm"}
+
+
+def test_a_role_another_role_includes_by_path_marks_the_includer(tree, tmp_path, machine):
+    roles = tree / "ansible" / "reconcile" / "roles"
+    _append(roles / "swarm" / "tasks" / "main.yml",
+            "\n- ansible.builtin.include_tasks: ../../keycloak/tasks/realm_export.yml\n")
+    before = _inputs(tree, tmp_path, machine)
+    _append(roles / "keycloak" / "tasks" / "realm_export.yml")
     moved = _moved(before, _inputs(tree, tmp_path, machine))
-    assert {"keycloak_realm", "infrastructure", "oauth2_proxy"} <= moved
-    assert "keycloak_compose" not in moved and "swarm" not in moved
+    assert {"keycloak_realm", "swarm"} <= moved
+    assert "keycloak_compose" not in moved and "oauth2_proxy" not in moved
 
 
 def test_a_role_another_role_includes_by_name_marks_the_includer(tree, tmp_path, machine):
@@ -144,6 +153,29 @@ def test_the_runtime_moves_every_unit(tree, tmp_path, machine):
     before = _inputs(tree, tmp_path, machine)
     machine.answers[(str(Path(change_set.sys.executable).parent / "ansible-playbook"), "--version")] = "9"
     machine.answers[("ansible-playbook", "--version")] = "9"
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
+
+
+def _version(home: str, config: str) -> str:
+    return (f"ansible-playbook [core 2.22.1]\n  config file = {config}\n"
+            f"  configured module search path = ['{home}/.ansible/plugins/modules']\n"
+            f"  ansible collection location = {home}/.ansible/collections\n"
+            "  python version = 3.13.5\n")
+
+
+def test_the_caller_s_home_and_config_file_move_no_unit(tree, tmp_path, machine):
+    """A restore run from a root shell and a converge the panel starts run the
+    same ansible with another HOME."""
+    keys = [(str(Path(change_set.sys.executable).parent / "ansible-playbook"), "--version"),
+            ("ansible-playbook", "--version")]
+    for key in keys:
+        machine.answers[key] = _version("/root", "None")
+    before = _inputs(tree, tmp_path, machine)
+    for key in keys:
+        machine.answers[key] = _version("/var/lib/catena/restic-home", "/stage/ansible.cfg")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set()
+    for key in keys:
+        machine.answers[key] = _version("/root", "None").replace("2.22.1", "2.22.2")
     assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
 
 
@@ -226,6 +258,24 @@ def test_a_host_file_the_tasks_read_moves_every_unit_and_a_missing_one_is_absent
         assert f"hostfile:{path}" in parts
 
 
+def test_a_rewritten_zone_projection_moves_no_unit_but_a_changed_domain_does(tree, tmp_path, machine):
+    path = "/var/lib/catena/cloudflare-zones.json"
+    files = {}
+
+    def projection(stamp, zone):
+        return json.dumps({"schema": 1, "generated_at": stamp,
+                           "zones": [{"zone": "main.test"}, {"zone": zone}]})
+
+    base = machine.read
+    machine.read = lambda p: files.get(p) or base(p)
+    files[path] = projection("2026-12-01T10:00:00Z", "a.test")
+    before = _inputs(tree, tmp_path, machine)
+    files[path] = projection("2026-12-01T11:00:00Z", "a.test")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set()
+    files[path] = projection("2026-12-01T11:00:00Z", "b.test")
+    assert _moved(before, _inputs(tree, tmp_path, machine)) == set(before)
+
+
 def test_the_host_files_are_the_ones_the_tasks_name():
     """helpers/change_set.yml spells out what default_app_subdomains.yml and
     served_zones.yml read."""
@@ -233,8 +283,7 @@ def test_the_host_files_are_the_ones_the_tasks_name():
     compose = f"{group['storage_mount_point']}/compose"
     assert group["default_apps_compose_dir"].replace("{{ storage_mount_point }}", group["storage_mount_point"]) == compose
     declared = change_set.declared_host_files(ANSIBLE)
-    assert declared == [f"{compose}/{app['stack']}/.env" for app in group["default_apps"]] + [
-        group["catena_zone_projection_path"]]
+    assert declared == [f"{compose}/{app['stack']}/.env" for app in group["default_apps"]]
     tasks = ANSIBLE / "playbooks" / "tasks"
     assert "default_apps_compose_dir" in (tasks / "default_app_subdomains.yml").read_text()
     assert "catena_zone_projection_path" in (tasks / "served_zones.yml").read_text()
@@ -250,3 +299,48 @@ def test_the_panel_service_is_declared_owned_under_the_name_the_role_uses():
     group = yaml.safe_load((ANSIBLE / "playbooks" / "group_vars" / "all" / "main.yml").read_text())
     unit = next(u for u in change_set.load_units(ANSIBLE) if u.name == "catena_admin")
     assert unit.owns["services"] == [group["catena_admin_service_name"]]
+
+
+def _payload_probe() -> str:
+    unit = next(u for u in change_set.load_units(ANSIBLE) if u.name == "payload")
+    (probe,) = unit.probes
+    return probe["argv"][-1]
+
+
+def test_the_payload_probe_reads_the_paths_the_role_uses():
+    group = yaml.safe_load((ANSIBLE / "playbooks" / "group_vars" / "all" / "main.yml").read_text())
+    defaults = yaml.safe_load((ANSIBLE / "reconcile" / "roles" / "payload" / "defaults" / "main.yml").read_text())
+    script = _payload_probe()
+    assert group["catena_payload_manifest_path"] in script
+    assert defaults["catena_payload_marker"] in script
+
+
+def test_a_withdrawn_engine_changes_what_the_payload_probe_reads(tmp_path: Path):
+    import hashlib
+    import subprocess
+    import sys
+
+    engine = tmp_path / "bin" / "engine"
+    engine.parent.mkdir()
+    engine.write_bytes(b"#!/bin/sh\n")
+    link = tmp_path / "bin" / "engine-link"
+    link.symlink_to("engine")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"entries": [
+        {"path": str(engine), "sha256": hashlib.sha256(b"#!/bin/sh\n").hexdigest()},
+        {"path": str(link), "sha256": "", "link": "engine"}]}))
+    marker = tmp_path / "marker"
+    marker.write_text("sha256:abc\n")
+    script = (_payload_probe()
+              .replace("/var/lib/catena/payload-manifest.json", str(manifest))
+              .replace("/etc/catena/.payload-image", str(marker)))
+
+    def read() -> str:
+        return subprocess.run([sys.executable, "-I", "-c", script], check=True,
+                              capture_output=True, text=True).stdout
+
+    before = read()
+    assert before.splitlines() == [f"{engine} ok", f"{link} ok", "marker sha256:abc"]
+    engine.unlink()
+    marker.unlink()
+    assert read().splitlines() == [f"{engine} missing", f"{link} ok", "marker missing"]

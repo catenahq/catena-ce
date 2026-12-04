@@ -6,5 +6,3 @@
 host_files:
   # The address label of each default app, read by playbooks/tasks/default_app_subdomains.yml.
   - "{default_apps_compose_dir}/{stack}/.env"
-  # The domains the Cloudflare tunnel serves, read by playbooks/tasks/served_zones.yml.
-  - /var/lib/catena/cloudflare-zones.json

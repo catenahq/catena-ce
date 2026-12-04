@@ -22,10 +22,12 @@ file under <root>/ansible with the same line format, so a byte changed,
 added or removed since the image was extracted fails, and it refuses any entry
 that is not a file or directory, not owned by the user running it (root in a
 converge), or writable by group or other. With `--private` the root directory
-must also be closed to group and other, as the converge's stage is. Two things
+must also be closed to group and other, as the converge's stage is. Three things
 are not part of the hash: ansible/inventory/onbox, which the converge writes
-into the stage for the run, and __pycache__ directories, which Python writes
-on import (their entries still pass the owner and mode checks). A git checkout
+into the stage for the run, the Keycloak extension the catena-admin image build
+compiles into the tree (git ignores it, so the record never names it), and
+__pycache__ directories, which Python writes on import. Their entries still
+pass the owner and mode checks. A git checkout
 has no record to verify against and is named as `identify` names it.
 
 Usage:
@@ -49,7 +51,8 @@ from pathlib import Path
 SHIPPED = "ansible"
 NOT_SHIPPED = "ansible/tests/"
 RECORD = "VENDOR.json"
-NOT_HASHED = ("ansible/inventory/onbox",)
+NOT_HASHED = ("ansible/inventory/onbox",
+              "ansible/reconcile/roles/keycloak/files/catena-keycloak.jar")
 BYTECODE_DIR = "__pycache__"
 
 

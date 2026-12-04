@@ -45,6 +45,8 @@ class Machine:
         self.stacks: dict[str, list[str]] = {}        # stack -> its services
         self.probes: dict[tuple, tuple[int, str]] = {}
         self.docker_down = False
+        # What docker writes for a service it does not have; {n} is its name.
+        self.no_such_service = "Status: Error: No such service: {n}, Code: 1\n"
 
     def run(self, argv):
         if tuple(argv) in self.failing:
@@ -72,7 +74,7 @@ class Machine:
             names = argv[5:]
             out = "".join(f"{n}\t{json.dumps(self.specs[n])}\n" for n in names if n in self.specs)
             missing = [n for n in names if n not in self.specs]
-            err = "".join(f"Status: Error: No such service: {n}, Code: 1\n" for n in missing)
+            err = "".join(self.no_such_service.format(n=n) for n in missing)
             return (1 if missing else 0), out, err
         if argv[:3] == ["docker", "stack", "services"]:
             return 0, "".join(f"{n}\n" for n in self.stacks.get(argv[3], [])), ""
@@ -87,7 +89,8 @@ class Machine:
     @property
     def env(self) -> change_set.Env:
         return change_set.Env(run=self.run, exec=self.exec, stat_file=self.fs.get,
-                              environ=self.environ, read=self.read, collections="/nonexistent")
+                              environ=self.environ, read=self.read, collections="/nonexistent",
+                              now=lambda: "2026-12-01T12:00:00Z")
 
 
 def write_store(path: Path, store: dict | None = None, **changes) -> Path:
@@ -102,7 +105,10 @@ def write_store(path: Path, store: dict | None = None, **changes) -> Path:
 def ledger_for(root: Path, store: Path, machine: Machine, drop: tuple = ()) -> dict:
     """The ledger a successful run of the tree against the store would leave."""
     done = change_set.compute(root, store, machine.environ["CATENA_ADMIN_IMAGE"], machine.env)
+    probes = {u.name: {p["name"]: change_set.run_probe(machine.env, p["argv"]) for p in u.probes}
+              for u in change_set.load_units(root / "ansible")}
     return {"version": change_set.LEDGER_VERSION, "host": {"machine_id": MACHINE_ID},
             "tree_sha256": "t1",
             "units": {u: {"inputs": v["inputs"], "parts": v["parts"]}
+                      | ({"owned": {"probes": probes[u]}} if probes.get(u) else {})
                       for u, v in done.items() if u not in drop}}

@@ -38,6 +38,8 @@ of each application. It runs right after `payload`.
 - `/etc/systemd/timesyncd.conf.d/10-catena.conf` lists Debian's NTP pool.
   timesyncd reads its fallback pool only when the network announces no server,
   so without it a dead server announced by DHCP keeps the clock unsynced.
+- `/etc/systemd/resolved.conf.d/10-catena.conf` turns off systemd-resolved's
+  LLMNR and mDNS responders where it is installed, so nothing listens on 5355.
 - `exim4` is masked, and stopped if running, so port 25 stays free for the
   mail server.
 
@@ -136,3 +138,5 @@ timer as it treats the licence check's.
 ## The boot units
 
 `catena-backup-mode-release.service` takes the applications a cut-short backup left in their backup mode out of it, and `catena-app-mount-hold.service` stops at start-up the applications whose listed disk is not mounted. Both ship in the catena-admin payload and run once at boot on every host, whatever its edition. This role enables them without starting them, and treats a missing unit as it treats the licence check's timer.
+
+`catena-update-resume.service` finishes or puts back an update of Catena that did not end, and runs only while the update's journal exists. It ships in the catena-admin payload, runs once at boot, and the units of an update start it when they fail. This role enables it on every host without starting it, and treats a missing unit as it treats the licence check's timer.

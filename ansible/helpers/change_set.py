@@ -19,6 +19,11 @@ so a reason can name what moved, never a value):
                       text points at (`roles/<dir>/`, `../<dir>/`, include_role)
   hostfile:<path>     a host file the tree reads, declared in
                       helpers/change_set.yml `host_files` (absent counts)
+  served_zones        the secondary domains the zone projection names, as
+                      playbooks/tasks/served_zones.yml resolves them (empty
+                      when the projection is absent, stale or refused), never
+                      the projection's bytes: its generated_at moves on every
+                      converge
   runtime             ansible-playbook's version and the installed collections
   host                hostname, machine-id, address, memory, OS and docker version
   query:<name>        the output of an argv the role's change_set.yml declares
@@ -72,7 +77,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import datetime
 import fnmatch
+import importlib.util
 import hashlib
 import json
 import grp
@@ -105,6 +112,11 @@ SHARED_DECLARATION = "helpers/change_set.yml"
 
 # The environment the tree looks up that names every run rather than a setting.
 NOT_AN_INPUT_ENV = frozenset({"CATENA_INFRA_RUN"})
+
+# The lines of `ansible-playbook --version` that follow the caller's environment
+# rather than the runtime; the tree's ansible.cfg and the collections are inputs
+# of their own.
+CALLER_LINES = ("config file", "configured module search path", "ansible collection location")
 
 # The tags the end of reconcile.yml and its first task carry, and when a run
 # adds them: with any unit, with a changed tree, or on a full run only.
@@ -177,6 +189,7 @@ class Env:
     stat_file: Callable[[str], dict | None] = _stat_file
     environ: dict = field(default_factory=lambda: dict(os.environ))
     collections: str = COLLECTIONS
+    now: Callable[[], str] = lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     read: Callable[[str], str | None] = lambda path: (
         Path(path).read_text() if Path(path).is_file() else None)
 
@@ -194,10 +207,16 @@ class Env:
                 "docker": self.run(["docker", "version", "--format", "{{.Server.Version}}"]).strip()}
 
     def runtime(self) -> dict:
+        """ansible-core, its python and the installed collections. The lines of
+        `ansible-playbook --version` that name the caller's HOME, working
+        directory or ANSIBLE_CONFIG are left out: a converge started from a root
+        shell and one started by the panel run the same runtime."""
         playbook = Path(sys.executable).parent / "ansible-playbook"
         argv = [str(playbook) if playbook.exists() else "ansible-playbook", "--version"]
+        version = "\n".join(ln for ln in self.run(argv).splitlines()
+                            if not ln.strip().startswith(CALLER_LINES))
         manifests = sorted(Path(self.collections).glob("**/MANIFEST.json"))
-        return {"ansible": self.run(argv),
+        return {"ansible": version,
                 "collections": {str(p.relative_to(self.collections)): _sha256(p) for p in manifests}}
 
 
@@ -381,7 +400,22 @@ def shared_parts(tree: Tree, store: object, image: str, env: Env) -> dict[str, s
              "runtime": digest(env.runtime()), "host": digest(env.fingerprint())}
     for path in declared_host_files(tree.ansible):
         parts[f"hostfile:{path}"] = digest(env.stat_file(path))
+    parts["served_zones"] = digest(served_zones(tree.ansible, env))
     return parts
+
+
+def served_zones(ansible: Path, env: Env) -> list[str]:
+    """The secondary domains the zone projection names now, from the filter the
+    playbooks use."""
+    group = _yaml(ansible / "playbooks" / "group_vars" / "all" / "main.yml")
+    plugin = ansible / "playbooks" / "filter_plugins" / "catena_served_zones.py"
+    spec = importlib.util.spec_from_file_location("catena_served_zones", plugin)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.catena_served_zones(
+        env.read(group["catena_zone_projection_path"]),
+        schema=group["catena_zone_projection_schema"], now=env.now(),
+        max_age_hours=group["catena_zone_projection_max_age_hours"])
 
 
 def unit_parts(tree: Tree, unit: Unit, env: Env, shared: dict[str, str]) -> dict[str, str]:
@@ -483,7 +517,9 @@ def read_services(env: Env, names: set[str]) -> dict[str, str | None] | None:
         name, _, spec = line.partition("\t")
         if name and spec:
             found[name] = digest(json.loads(spec))
-    if rc != 0 and any("No such" not in ln for ln in err.splitlines() if ln.strip()):
+    # Docker names an absent service "No such service" or, from 29,
+    # "no such service": either is an answer, anything else is not.
+    if rc != 0 and any("no such service" not in ln.lower() for ln in err.splitlines() if ln.strip()):
         return None
     return {n: found.get(n) for n in ordered}
 

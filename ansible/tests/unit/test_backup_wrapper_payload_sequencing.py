@@ -187,6 +187,15 @@ def test_validate_still_asserts_the_payload_scripts_once_any_is_present():
     assert "0755" in that
 
 
+def test_validate_reads_the_payload_scripts_through_their_links():
+    """The payload installs each script as a link into the current release
+    folder; a stat of the link reads mode 0777 and fails every converge."""
+    infra = ANSIBLE / "reconcile" / "roles" / "infrastructure" / "tasks" / "validate.yml"
+    for name, path in (("stat the payload-shipped scripts", VALIDATE),
+                       ("stat the payload-shipped reconciler", infra)):
+        assert _find(name, path)["ansible.builtin.stat"].get("follow") is True, name
+
+
 def test_the_partial_install_case_is_named_by_the_shared_predicate():
     """`catena_payload_partial` exists so a caller can say "three of four" out
     loud rather than reporting a broken install as a host mid-assembly."""
