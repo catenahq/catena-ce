@@ -86,10 +86,8 @@
       # touches. A
       # value that needs to survive belongs in /etc/catena/config.json.
       env:
-        # :8000 to match the oauth2-proxy upstream and the dash.<zone> route;
-        # the image default is :8080. Still passed, because moving it means
-        # moving the Dockerfile ENV, the EXPOSE and the published port mapping
-        # together -- declared in ops automation/audit/panel_env.yml until then.
+        # The port the oauth2-proxy upstream and the dash.<zone> route are
+        # rendered from; the image's own default is the same :8000.
         CATENA_ADMIN_ADDR: ":{{ catena_admin_internal_port }}"
         CATENA_ADMIN_DIRECT_ADDR: ":{{ catena_admin_direct_port }}"
         CATENA_ADMIN_LOCAL_USER: "{{ admin_email }}"
