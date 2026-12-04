@@ -829,6 +829,37 @@ config:
   - key: ALERT_JOB_LATE_REMIND
     residence: store
     panel: {group: alerts, section: config, kind: choice, optional: true, options: ["off", "on"]}
+  # The alerts of sustained CPU or memory pressure over a window of hours, read
+  # by catena-alert off the host's pressure counters. Thresholds are whole
+  # minutes of pressure in the window; an OOM kill in the window raises the
+  # memory alert regardless of its threshold.
+  - key: ALERT_CPU_PRESSURE
+    residence: store
+    panel: {group: alerts, section: config, kind: choice, optional: true, options: ["off", "on"]}
+  - key: ALERT_CPU_PRESSURE_CLEAR
+    residence: store
+    panel: {group: alerts, section: config, kind: choice, optional: true, options: ["off", "on"]}
+  - key: ALERT_CPU_PRESSURE_REMIND
+    residence: store
+    panel: {group: alerts, section: config, kind: choice, optional: true, options: ["off", "on"]}
+  - key: ALERT_MEMORY_PRESSURE
+    residence: store
+    panel: {group: alerts, section: config, kind: choice, optional: true, options: ["off", "on"]}
+  - key: ALERT_MEMORY_PRESSURE_CLEAR
+    residence: store
+    panel: {group: alerts, section: config, kind: choice, optional: true, options: ["off", "on"]}
+  - key: ALERT_MEMORY_PRESSURE_REMIND
+    residence: store
+    panel: {group: alerts, section: config, kind: choice, optional: true, options: ["off", "on"]}
+  - key: ALERT_PRESSURE_WINDOW_HOURS
+    residence: store
+    panel: {group: alerts, section: config, kind: text, optional: true, default: "24"}
+  - key: ALERT_CPU_PRESSURE_MINUTES
+    residence: store
+    panel: {group: alerts, section: config, kind: text, optional: true}
+  - key: ALERT_MEMORY_PRESSURE_MINUTES
+    residence: store
+    panel: {group: alerts, section: config, kind: text, optional: true}
 
   # ---- error reports to Catena support (Catena Pro) ----
   #
