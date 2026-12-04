@@ -853,6 +853,7 @@ config:
     panel: {group: alerts, section: config, kind: choice, optional: true, options: ["off", "on"]}
   - key: ALERT_PRESSURE_WINDOW_HOURS
     residence: store
+    lane_default: true
     panel: {group: alerts, section: config, kind: text, optional: true, default: "24"}
   - key: ALERT_CPU_PRESSURE_MINUTES
     residence: store
