@@ -22,7 +22,7 @@ keycloak_hostname: "{{ keycloak_subdomain }}.{{ cloudflare_zone }}"
 # re-pushes the plain <kc-version> tag on every rebuild, so that tag names
 # different bytes over time; a build tag names one image, and the update
 # engine orders builds of one version by their build time.
-keycloak_image_tag: "26.8.2.1795036741"
+keycloak_image_tag: "26.8.2.1796280215"
 keycloak_image: >-
   {{ ('quay.io/phasetwo/phasetwo-keycloak:' ~ keycloak_image_tag)
      | catena_image_pin(catena_image_pins | default({})) }}
@@ -81,7 +81,7 @@ keycloak_health_path: "/health/ready"
 # Keycloak by as many minors as adorsys has no build for: the realm-import
 # REST surface is stable across minors, and ce_install runs config-cli
 # during bootstrap, so a bench run proves each pairing.
-keycloak_config_cli_image_tag: "6.5.1-26.5.5"
+keycloak_config_cli_image_tag: "6.6.0-26.8.1"
 keycloak_config_cli_image: >-
   {{ ('adorsys/keycloak-config-cli:' ~ keycloak_config_cli_image_tag)
      | catena_image_pin(catena_image_pins | default({})) }}
@@ -168,7 +168,7 @@ smtp_port: "{{ _smtp.port }}"
 smtp_user: "{{ _smtp.user }}"
 smtp_from: "{{ _smtp.sender }}"
 
-# The realm's mail settings without the password: what Settings > Outgoing mail
+# The realm's mail settings without the password: what Server settings > Mail
 # makes of the realm's `smtpServer`, empty when mail is off. realm-vps.yaml.j2
 # renders it, and the realm records its fingerprint in the attribute below
 # (playbooks/filter_plugins/keycloak_mail_settings.py), so settings changed in
@@ -208,7 +208,7 @@ catena_identity_probe_client_id: "catena-identity-probe"
 # Whether every account in this realm, and every master-realm administrator,
 # must set up a second factor.
 #
-# Read from the on-box store (IDENTITY_ENFORCE_MFA, a Settings page value), so
+# Read from the on-box store (IDENTITY_ENFORCE_MFA, a Security > Sign-in value), so
 # a client turns it on without an operator. The CONVERGE owns the write because
 # a required action is realm configuration, and the boundary this repo draws
 # puts realm config here and realm PEOPLE in the panel -- which is also why the

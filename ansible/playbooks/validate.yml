@@ -121,9 +121,7 @@
     - name: "Keycloak: find running server container"
       ansible.builtin.shell: |
         set -o pipefail
-        docker ps --format '{{ "{{" }}.Names{{ "}}" }}' \
-          | grep -E '{{ "keycloak" | swarm_container_regex("server") }}' \
-          | head -n1 || true
+        /usr/local/bin/catena-container keycloak server
       args:
         executable: /bin/bash
       register: _keycloak_server_ct
@@ -332,7 +330,7 @@
 
     # The public via-tunnel probes below (Keycloak Account Console at auth.<zone>
     # and each gated host's /oauth2/start) only work once a Cloudflare token has
-    # been saved (catena-admin > Settings) and the tunnel converged. With no
+    # been saved (catena-admin > Server settings > Domain) and the tunnel converged. With no
     # token the tunnel is DEFERRED, so skip them with a clear reason. The token
     # is a host fact from the Vantage-1 load_onbox_config pre_task.
     #
@@ -395,7 +393,7 @@
     #     vps.route.host and vps.auth.* labels of the service that declares
     #     the address. Their auth contract is checked on the host by
     #     verify_gated_intent.py (reconcile/roles/infrastructure
-    #     verify_gated_services.yml), from the same app intent dashboard-sync
+    #     verify_gated_client_apps.yml), from the same app intent dashboard-sync
     #     builds.
     #
     # Public addresses, those of apps that sign in by themselves among them
@@ -527,7 +525,9 @@
         # We want the column 4 LocalAddr:Port. Filter to lines whose local
         # bind is 0.0.0.0:* or *:* (any-IPv4). Loopback (127.0.0.1) +
         # tailnet-only binds (100.x.y.z) are NOT publicly reachable from
-        # tailnet hosts other than the host itself, so excluded here.
+        # tailnet hosts other than the host itself, so excluded here. The
+        # pattern uses bracket classes and no backslash: this folded block
+        # hands Jinja its backslashes doubled, which matches no line.
         _r4_public_ports: >-
           {{
             (_r4_listen.stdout_lines | default([]))
@@ -535,8 +535,9 @@
             | map('list')
             | selectattr('3', 'defined')
             | map(attribute='3')
-            | select('match', '^(0\\.0\\.0\\.0|\\*):')
-            | map('regex_replace', '^.*:(\\d+)$', '\\1')
+            | select('match', '^(0[.]0[.]0[.]0|[*]):[0-9]+$')
+            | map('split', ':')
+            | map('last')
             | map('int')
             | sort
             | unique

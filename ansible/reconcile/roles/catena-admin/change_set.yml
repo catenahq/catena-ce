@@ -1,0 +1,6 @@
+---
+# The panel's service is created and reconciled only when its spec moved, so a
+# run that finds it as it should be does not name it: it is recorded and
+# observed whatever the run did (helpers/change_set.py).
+owns:
+  services: [catena-admin]

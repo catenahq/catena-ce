@@ -56,6 +56,15 @@
     - _default_app is not skipped
     - _default_app.rc | default(1) not in [0, 3, 4, 5]
 
+# The engine's exits 3 to 5 let the run go on; the ledger leaves this unit
+# unrecorded so that the next run selects it again.
+- name: "Default app {{ default_app.app }}: leave this run's record of the unit incomplete"
+  ansible.builtin.set_fact:
+    catena_unit_incomplete: infrastructure
+  when:
+    - _default_app is not skipped
+    - _default_app.rc | default(1) in [3, 4, 5]
+
 - name: "Default app {{ default_app.app }}: read its swarm service"
   ansible.builtin.command:
     argv:

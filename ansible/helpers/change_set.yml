@@ -1,0 +1,8 @@
+---
+# Host files the tasks read that are no part of the tree or the store, hashed
+# into every unit's inputs (helpers/change_set.py). A file that is missing
+# counts as absent. An entry with {stack} is one file per default app, and
+# {default_apps_compose_dir} is the group_vars value.
+host_files:
+  # The address label of each default app, read by playbooks/tasks/default_app_subdomains.yml.
+  - "{default_apps_compose_dir}/{stack}/.env"

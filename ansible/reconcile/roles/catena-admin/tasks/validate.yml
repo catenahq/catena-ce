@@ -93,7 +93,6 @@
   vars:
     _assert_paths:
       - { path: "{{ catena_admin_actions_yml_path }}", type: file, owner: root, group: root, mode: "0644" }
-      - { path: "{{ catena_admin_actions_extra_yml_path }}", type: file, owner: root, group: root, mode: "0644" }
       - { path: "{{ catena_admin_extra_tiles_path }}", type: file, owner: root, group: root, mode: "0644" }
       - { path: "{{ catena_admin_allowed_actions_path }}", type: file, owner: root, group: root, mode: "0644" }
       - { path: "{{ catena_admin_dispatch_actions_path }}", type: file, owner: root, group: root, mode: "0644" }
@@ -134,7 +133,8 @@
   vars:
     _ca_val_stray_secrets: >-
       {{ _ca_val_secrets.stdout_lines
-         | swarm_secrets_outside_bases(catena_admin_secret_specs | map(attribute='base') | list,
+         | swarm_secrets_outside_bases((catena_admin_secret_specs + catena_admin_registry_secret_specs)
+                                       | map(attribute='base') | list,
                                        'catena_admin_') }}
   no_log: true # the list is of names; a failed assert still prints fail_msg
   when: catena_admin_deploy_from_converge | bool

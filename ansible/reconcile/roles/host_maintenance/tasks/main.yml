@@ -4,7 +4,7 @@
 # the container engine, Debian's
 # unattended-upgrades and its origins, needrestart's restart policy, the
 # journal's storage, the NTP servers, the host mail agent kept off port 25, the
-# time zone and locale set in catena-admin > Settings, the reboot-required
+# time zone and locale set in catena-admin > Server settings > Time and language, the reboot-required
 # probe (which reports to the alert hub), the alert hub, the licence check, the
 # error reports and the application verify. The probe's script
 # (catena-reboot-check), the alert hub (catena-alert), the licence check's
@@ -142,6 +142,12 @@
           applying Tailscale updates until Tailscale rotates its key; the next
           converge fetches again.
 
+    # The run goes on, and the ledger leaves this unit unrecorded so that the
+    # next run selects it again.
+    - name: "Host: leave this run's record of the unit incomplete"
+      ansible.builtin.set_fact:
+        catena_unit_incomplete: host_maintenance
+
 # needrestart runs after every apt operation, unattended-upgrades' included.
 # Automatic mode restarts the host services left running on a library the
 # upgrade replaced; its default lists them and restarts nothing when nobody is
@@ -212,6 +218,38 @@
     mode: "0644"
   notify: restart timesyncd
 
+# systemd-resolved, where the image ships it, answers LLMNR on port 5355 on
+# every address: a name-poisoning target on a public server, and a listener no
+# port declares. Its multicast responders are turned off on every converge, so a
+# host installed before this holds the same setting; unicast DNS is kept.
+- name: "Host: is systemd-resolved installed"
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/systemd-resolved
+  register: _host_resolved
+
+- name: "Host: resolved drop-in directory"
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: _host_resolved.stat.exists
+
+- name: "Host: resolved answers no LLMNR or mDNS query"
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/10-catena.conf
+    content: |
+      # Managed by catena host_maintenance.
+      [Resolve]
+      LLMNR=no
+      MulticastDNS=no
+    owner: root
+    group: root
+    mode: "0644"
+  when: _host_resolved.stat.exists
+  notify: restart resolved
+
 # ─── Keep host port 25 free for the mail server (MX) ──────────────────────
 # Debian's default-mta (exim4-daemon-light) binds 127.0.0.1:25 and [::1]:25 the
 # moment it starts, which collides with a mail server application publishing
@@ -278,7 +316,7 @@
     msg: >-
       COMMON_TIMEZONE is {{ host_maintenance_timezone }}, which this host does
       not know, so its clock zone is unchanged. Enter an IANA name such as
-      America/Toronto in catena-admin > Settings.
+      America/Toronto in catena-admin > Server settings > Time and language.
   when: not (_host_tz_file.stat.isreg | default(false))
 
 # Uncomments the locale in Debian's list; a name the list does not carry
@@ -326,10 +364,11 @@
 #     of each application that declares one;
 #   - the pinned report (`catena-stack-update-managed --pinned-report`, daily)
 #     reports the services a label keeps off the updates and moves nothing;
-#   - the backup-mode release and the app mount hold are oneshots with no timer,
-#     enabled and not started, so each runs at the next boot: the release acts
-#     only while a cut-short backup left its record, the hold on the
-#     applications whose listed disk is not mounted at that boot.
+#   - the backup-mode release, the app mount hold and the update resume are
+#     oneshots with no timer, enabled and not started, so each runs at the next
+#     boot: the release acts only while a cut-short backup left its record, the
+#     hold on the applications whose listed disk is not mounted at that boot, the
+#     resume only while an update of Catena left its journal.
 - name: "Payload units"
   ansible.builtin.include_tasks: _payload_unit.yml
   loop:
@@ -339,7 +378,7 @@
       start: true
     - unit: "{{ alert_hub_systemd_unit_name }}.timer"
       what: "alert hub timer"
-      without: "this host would never send the alerts turned on in Settings"
+      without: "this host would never send the alerts turned on in Monitoring > Alert settings"
       start: true
     - unit: "{{ uptime_systemd_unit_name }}.timer"
       what: "uptime check timer"
@@ -368,6 +407,10 @@
     - unit: "{{ app_mount_hold_systemd_unit_name }}.service"
       what: "app mount hold unit"
       without: "a host restarted with a listed disk missing would start the applications that keep their files on it"
+      start: false
+    - unit: "{{ update_resume_systemd_unit_name }}.service"
+      what: "update resume unit"
+      without: "a host restarted in the middle of an update of Catena would stay half updated until the next update"
       start: false
   loop_control:
     loop_var: _payload_unit

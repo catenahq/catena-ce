@@ -42,7 +42,11 @@ its own SSH session:
 
 Each leg's output is kept on the server in `/var/lib/catena/install/logs`, and
 a leg whose connection drops carries on to its end there. The starter holds
-`/run/catena-install.lock` through a leg, so a rerun waits for it.
+`/run/catena-install.lock` through a leg, so a rerun waits for it. The
+installer stops a leg that prints nothing for 15 minutes or runs past its
+whole bound (45 minutes for system, 10 for the others), and names the last
+line it printed (`installer/catena_installer/install.py`, `LEG_BOUND`,
+`LEG_SILENCE`).
 
 The public port 22 stays open after the install.
 
@@ -89,7 +93,7 @@ and install on every host, but the license check gates their features at
 runtime, so on a Community host only the backup (at most once a week) and the
 vulnerability watch run. On a
 host whose edition covers a lane, `catena-schedule` turns on the lanes set on
-the panel's Schedules page.
+the panel's schedule tabs.
 
 ## The inventory
 
@@ -108,13 +112,13 @@ plaintext: the installer writes only non-secret files into the inventory.
 
 - The install takes no vendor credential. The tailnet credential, the
   Cloudflare API token, the restic repo URL and the S3 keys are entered
-  **post-install in catena-admin** > Settings, which writes them to the
+  **post-install in catena-admin** (Server settings, Security, Backups), which writes them to the
   store.
 - Every other secret is minted **on the server**
   (`helpers/onbox_config.py`). The installer shows the admin and console
   passwords **once**, right after bootstrap, and repeats them when the
   install ends (`playbooks/show-keyset.yml`); the restic password is generated in
-  catena-admin > Settings > Backup and shown there once
+  catena-admin > Backups > Destination and shown there once
   (`scripts/catena-restic-key.py`). An install's input file may pin the admin
   password; it reaches the server through a **transient 0600 file**
   (`-e @file`) that is deleted afterwards.

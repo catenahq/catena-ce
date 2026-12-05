@@ -18,8 +18,8 @@ intake, and the `catena-network-nudge` self-heal.
   differs.
 - `docker node update --label-add catena.role=<label>`, only when the label
   differs. The label lives in the swarm raft, which no snapshot carries.
-- `docker network create --driver overlay` for `beszel_network`,
-  `beszel_gate_network` and `alert_network`, each when it is absent. The role
+- `docker network create --driver overlay` for `beszel_gate_network`
+  and `alert_network`, each when it is absent. The role
   deletes no network, so an overlay a running application names as external
   stays. Anyone on `alert_network` can post to the alert intake, so only the
   intake and the services that post to it are on it, and the panel is not.

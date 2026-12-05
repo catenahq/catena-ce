@@ -51,7 +51,7 @@ catena_migrate_connect: /usr/local/bin/catena-migrate-lane connect
 # --- The access plane ---
 # How this host is reached for administration, and therefore whether public
 # port 22 may be closed at all. Derived from the store's TAILNET_PROVIDER, the
-# one answer the panel's Settings gives (helpers/onbox_config.py settles it on
+# one answer the panel's Security > Private network and SSH gives (helpers/onbox_config.py settles it on
 # every load), so it rides /etc into the snapshot and a rebuilt host comes back
 # with the firewall posture it had.
 #
@@ -96,7 +96,7 @@ tailscale_accept_dns: false
 
 # --- Cloudflare Tunnel ---
 cloudflare_api_base: "https://api.cloudflare.com/client/v4"
-# Store-owned, entered in the panel's Settings with the Cloudflare token. Empty
+# Store-owned, entered in the panel's Server settings > Domain with the Cloudflare token. Empty
 # until then: every server is installed without a domain.
 cloudflare_zone: "{{ cfg_cloudflare_zone | default('', true) }}"
 # An empty zone builds every hostname as `dash.`, `auth.`, `beszel.` -- names
@@ -112,7 +112,7 @@ catena_public_surface_deferred: >-
   {{ (cloudflare_zone | default('') | trim | length) == 0 }}
 # cloudflare_zone above is the primary domain every <sub>.<zone> hostname
 # interpolates, and the only one a Community host serves. Additional domains
-# are added in catena-admin Settings > Domain and live in the on-box store;
+# are added in catena-admin Server settings > Domain and live in the on-box store;
 # the host engine assembles the full list from there, caps it on the
 # subscription, and after a successful converge publishes the domains it
 # brought up to the projection below. playbooks/tasks/served_zones.yml reads it
@@ -172,11 +172,6 @@ acme_system_ca_bundle: "/etc/ssl/certs/ca-certificates.crt"
 
 beszel_subdomain: "{{ default_app_beszel_subdomain | default('beszel', true) }}"
 beszel_hostname: "{{ beszel_subdomain }}.{{ cloudflare_zone }}"
-# The overlay Beszel's hub and its alert relay are on, instead of catena-network.
-# The hub's own sign-in creates an account for any realm user, so only the app's
-# own services join.
-# reconcile/roles/swarm creates it.
-beszel_network: "catena-beszel"
 # The overlay only the hub and its sign-in gate (reconcile/roles/oauth2_proxy)
 # join. The hub signs in as the email in the header the gate sets, from peers
 # inside this network's subnet alone (TRUSTED_PROXY_IPS, written by
@@ -203,7 +198,7 @@ alert_network: "catena-alerts"
 # stacks from here before any role runs.
 default_apps_repository: "https://github.com/catenahq/catena-templates"
 default_apps:
-  - { app: beszel, tag: "beszel/0.21.2-4", stack: catena-beszel }
+  - { app: beszel, tag: "beszel/0.21.2-7", stack: catena-beszel }
 # One folder per catalog application, which catena-apps writes.
 default_apps_compose_dir: "{{ storage_mount_point }}/compose"
 
@@ -379,9 +374,9 @@ storage_bulk_mount_point: "{{ lookup('dotenv', 'STORAGE_BULK_MOUNT_POINT', defau
 
 # --- Backup ---
 # Backup creds, repo and schedule are configured post-install in catena-admin
-# (Settings > Backup), written to the on-box store, and read by run-backup.sh
+# (Backups > Destination), written to the on-box store, and read by run-backup.sh
 # at runtime. Retention is the `backup_retention` object in /etc/catena/config.json, set on
-# the panel's Schedules page and rendered to /etc/catena/backup-retention.env by
+# Backups > Schedule and retention and rendered to /etc/catena/backup-retention.env by
 # catena-schedule, the only file run-backup.sh sources it from.
 
 # --- Per-inventory / per-host customization -------------------------------
@@ -390,23 +385,6 @@ storage_bulk_mount_point: "{{ lookup('dotenv', 'STORAGE_BULK_MOUNT_POINT', defau
 # that) drops an inventory/<name>/group_vars/all/*.yml file of its own.
 # Ansible loads group_vars from the inventory directory too, so it merges
 # on top of this shared file with no edit here.
-#
-# Extra catena-admin action buttons are the one hook. reconcile/roles/catena-admin/
-# defaults/main.yml defaults catena_admin_extra_actions to [], so most
-# inventories need nothing. A deployment that wants one adds
-# inventory/<name>/group_vars/all/actions.yml:
-#
-#   catena_admin_extra_actions:
-#     - name: acme-refresh-prices
-#       title: "Refresh ACME prices"
-#       icon: "coin"
-#       timeout: 60
-#       shell: "sudo -u acme /opt/acme/bin/refresh-prices"
-#
-# Required keys: `name`, `shell`. Optional: `title` (defaults to name),
-# `icon`, `timeout` (defaults to 10s). Same shape as the canonical catalog
-# (reconcile/roles/catena-admin/templates/actions.yml.j2) -- each entry becomes a
-# dispatcher case + allow-list entry automatically.
 
 # --- The admin panel's shared identity ---
 # Read by the halves of the panel's converge -- bootstrap/roles/catena_admin_host,
@@ -487,7 +465,7 @@ catena_admin_image: "{{ lookup('env', 'CATENA_ADMIN_IMAGE') }}"
 
 # --- Hostname ---------------------------------------------------------
 # The admin panel is served at dash.<zone>. A store key
-# (CATENA_ADMIN_SUBDOMAIN), set in catena-admin > Settings like the subdomains
+# (CATENA_ADMIN_SUBDOMAIN), set in catena-admin > Server settings > Domain like the subdomains
 # above; the literal is the name a host with nothing stored uses.
 catena_admin_subdomain: "{{ cfg_catena_admin_subdomain | default('dash', true) }}"
 catena_admin_hostname: "{{ catena_admin_subdomain }}.{{ cloudflare_zone }}"

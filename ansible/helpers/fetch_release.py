@@ -29,8 +29,8 @@ the image named. Layers apply in order with their whiteouts, keeping only the
 previous copy only once every layer is in. Members are vetted here because
 3.11.2 has no extraction filters: no absolute or `..` names, no link that
 resolves outside the image root, no write through a symlink a layer placed,
-no device or fifo, no setuid or setgid bit, and no owner (everything belongs
-to whoever runs this; --dest is created 0700).
+no device or fifo, no setuid or setgid bit, no write for group or other, and
+no owner (everything belongs to whoever runs this; --dest is created 0700).
 
 Usage:
   fetch_release.py --repository ghcr.io/catenahq/catena-admin --dest DIR
@@ -514,7 +514,9 @@ def _write(tar: tarfile.TarFile, member: tarfile.TarInfo, path: str,
         return  # devices and fifos
     parent, _, leaf = path.rpartition("/")
     target = _real_dir(tree, parent, create=True) / leaf
-    mode = member.mode & 0o7777 & ~(stat.S_ISUID | stat.S_ISGID)
+    # Root runs these trees, and tree_hash.py --verify refuses an entry group or
+    # other can write, whatever mode the image's build gave it.
+    mode = member.mode & 0o7777 & ~(stat.S_ISUID | stat.S_ISGID | 0o022)
     if member.isdir():
         if _real_dir(tree, path, create=False) is None:
             _clear(target)

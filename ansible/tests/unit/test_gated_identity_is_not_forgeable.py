@@ -28,7 +28,6 @@ import yaml
 ANSIBLE = Path(__file__).resolve().parents[2]
 ROLES = ANSIBLE / "reconcile" / "roles"
 
-BESZEL_NETWORK = "catena-beszel"
 GATE_NETWORK = "catena-beszelgate"
 GATE_SECRET = "gate+secret/value=="
 
@@ -57,8 +56,7 @@ def _gated_apps() -> list[dict]:
         app = dict(app)
         if "networks" in app:
             app["networks"] = [
-                env.from_string(n).render(beszel_network=BESZEL_NETWORK,
-                                          beszel_gate_network=GATE_NETWORK)
+                env.from_string(n).render(beszel_gate_network=GATE_NETWORK)
                 for n in app["networks"]
             ]
         apps.append(app)
@@ -162,16 +160,8 @@ def test_every_caller_of_the_hub_joins_its_network():
     from the host and links to the hub, so it stays off both."""
     hub_gate = _gates()["services"]["oauth2-proxy-beszel"]["networks"]
     assert "catena-network" in hub_gate and GATE_NETWORK in hub_gate
-    assert BESZEL_NETWORK not in hub_gate
     deploy = (ROLES / "catena-admin" / "tasks" / "deploy.yml").read_text()
-    assert '- "{{ beszel_network }}"' not in deploy
     assert "beszel_gate_network" not in deploy
-
-
-def test_no_gate_joins_the_beszel_network():
-    for name, svc in _gates()["services"].items():
-        assert BESZEL_NETWORK not in svc["networks"], (
-            f"{name} joins the Beszel network, where it can reach the hub")
 
 
 def test_only_the_hubs_gate_and_the_hub_join_the_gate_network():
@@ -243,6 +233,5 @@ def test_the_beszel_gate_strips_the_clients_headers_and_skips_no_auth():
 def test_the_swarm_role_creates_the_private_networks():
     tasks = yaml.safe_load((ROLES / "swarm" / "tasks" / "main.yml").read_text())
     create = next(t for t in tasks if "private overlays" in t.get("name", ""))
-    assert create["loop"] == ["{{ beszel_network }}", "{{ beszel_gate_network }}",
-                              "{{ alert_network }}"]
+    assert create["loop"] == ["{{ beszel_gate_network }}", "{{ alert_network }}"]
     assert "--attachable" not in create["ansible.builtin.command"]["argv"]
