@@ -35,6 +35,9 @@ TIMED_OUT = 124
 # "update out of sequence" follows either, because the timed-out update still
 # commits and the retry sends a stale spec version. "Address already in use"
 # is a leaked overlay endpoint the attempt file reclaims before the retry.
+# "failed to resolve reference" is the tag-to-digest lookup finding no registry
+# answer, which happens with the image already on the host while the network is
+# down; the attempt file waits before the retry.
 TRANSIENT = re.compile(
     r"502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout"
     r"|TLS handshake timeout|connection reset|i/o timeout|TOOMANYREQUESTS"
@@ -43,6 +46,7 @@ TRANSIENT = re.compile(
     r"|received unexpected HTTP status: 5|did not receive an exit event"
     r"|cannot stop container|unexpected EOF|short read: expected"
     r"|Address already in use|update out of sequence"
+    r"|failed to resolve reference"
 )
 
 # An image pull that has not finished. Docker fails a task whose pull failed
