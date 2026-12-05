@@ -169,7 +169,6 @@ from `rotate-tunnel.yml`.
 | Kernel hardening is applied before the container engine starts for the first time | **no bench yet** |
 | The server answers no multicast name queries (LLMNR, mDNS), so nothing listens on port 5355 | `bench:ce_validate#stage-2-every-open-port-is-declared` |
 | Data lives under a single data directory on the server's own disk | `bench:ce_install_suite` |
-| A remote network share mounted for bulk data holds the data the server assigns to it | **no bench yet** |
 | The container engine runs the version this repository pins, and the server locks the engine at that version so package updates do not change it | `bench:ce_uninstall#stage-1-mask-apt-timers`, `bench:docker_engine_upgrade_round_trip#stage-3-the-new-engine-holds`, `bench:reconcile_repairs_host_upkeep#stage-3-restored` |
 | The dashboard sends its requests to the server by signing in as the runner account, with its own key pair and a host key it trusts; the account that migrations use accepts no key unless a migration window is open | `bench:ce_admin_smoke#stage-1-host-state`, `bench:migrate_lane_auth_denied#stage-0-preconditions`, `bench:migrate_lane_auth_denied#stage-1-no-lane-before-arming`, `bench:wizard_migrate_resume_source` |
 | A server whose Ansible runtime broke repairs it without anyone stepping in | **no bench yet** |
