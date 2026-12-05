@@ -10,11 +10,8 @@
 #   3. The bash dispatch table at /etc/catena/admin-actions the host
 #      runner sources to execute each action's `shell:` command.
 #
-# Managed updates (apt two-phase, container managed-bump) and the
-# maintenance (the catena-daily orchestrator) are Business-edition lanes.
-# Their buttons are contributed at runtime by license-gated plugins (the Go
-# shell merges plugin Actions() into this catalog), so such a button cannot
-# appear without an active license. Community = manual tag swap.
+# The apt actions (apt-upgradable, apt-upgrade-log and the other apt-*
+# entries) are run by the System packages tab, under Maintenance in the panel.
 #
 # `during_update` is required on every entry: `allowed` runs while Catena
 # updates itself (the action changes nothing on the server), `refused` does not.
