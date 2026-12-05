@@ -235,7 +235,7 @@ def test_the_gate_reads_both_sides_and_every_playbook():
                  "playbooks/tasks/converge_tail.yml",
                  "bootstrap/roles/common/tasks/main.yml",
                  "bootstrap/roles/common/tasks/ufw_lockdown.yml",
-                 "bootstrap/roles/storage/tasks/bulk.yml",
+                 "bootstrap/roles/storage/tasks/built_in.yml",
                  "bootstrap/roles/catena_admin_host/tasks/main.yml",
                  "reconcile/roles/catena-admin/tasks/main.yml"):
         assert path in rel, f"{path} is not in the gated set"

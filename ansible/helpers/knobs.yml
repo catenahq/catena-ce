@@ -176,15 +176,6 @@ env_sections:
   - name: admin
     title: Admin identity
 
-  - name: storage
-    title: Storage
-    doc: |-
-      App data and the Docker data-root live under one prefix on the disk this
-      server already has: /srv/catena, which the backup set, the volume layout
-      and the restore all name. Catena does not manage block devices. More
-      space is a disk mounted by hand, bind-mounted into the app, and declared
-      in backup_extra_paths so the backup set knows about it.
-
   - name: site
     title: Site policy
 
@@ -256,16 +247,6 @@ secrets:
   - key: smtp_password
     panel: {group: mail, section: secrets, kind: secret, optional: true}
     depends: {choice: SMTP_PROVIDER, values: [resend, brevo, server]}
-
-  # CIFS credentials for the optional bulk mount. Client-held: the share is
-  # the client's NAS. NFS authenticates by source IP and supplies neither. The
-  # storage role's bulk.yml names both in Server settings > Storage share when it asks for
-  # them, so the page has to offer them under exactly these names.
-  - key: storage_bulk_username
-    panel: {group: share, section: secrets, kind: secret, optional: true}
-
-  - key: storage_bulk_password
-    panel: {group: share, section: secrets, kind: secret, optional: true}
 
   # The Polar subscription key the client saves in Server settings > Subscription and support: this repo only
   # stores it, and the host checks it with Polar (catena-admin catena-license).
@@ -479,21 +460,6 @@ config:
     var: cfg_tailscale_tags
     panel: {group: tunnel, section: config, kind: text, optional: true}
     depends: {choice: TAILNET_PROVIDER, values: [tailscale, headscale]}
-
-  # A separate optional tier, independent of the primary disk.
-  - key: STORAGE_BULK_ENABLED
-    residence: controller
-    help:
-      en: >-
-        Mount an optional bulk storage share over CIFS or NFS, for append-only
-        data. Never database storage, never the Docker data-root.
-    env: {section: storage, default: "false"}
-
-  - key: STORAGE_BULK_MOUNT_POINT
-    residence: controller
-    help:
-      en: Where the bulk storage share is mounted on the server.
-    env: {section: storage, default: "/mnt/bulk"}
 
   # ---- the install's identity ----
   #
