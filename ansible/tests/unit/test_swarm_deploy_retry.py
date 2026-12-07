@@ -94,6 +94,12 @@ def test_a_manager_deadline_is_transient(seen: str) -> None:
     assert swarm_deploy_transient(1, seen, "")
 
 
+def test_an_unreachable_registry_at_resolve_time_is_transient() -> None:
+    seen = ('failed to resolve reference "quay.io/oauth2-proxy/oauth2-proxy:v7.15.6-alpine": '
+            "quay.io/oauth2-proxy/oauth2-proxy:v7.15.6-alpine: not found")
+    assert swarm_deploy_transient(1, seen, "")
+
+
 def test_an_error_only_the_task_state_carries_is_read() -> None:
     """A paused update's stderr names a task id; the cause is in its Error."""
     stderr = ("abc123: service update paused: update paused due to failure or "

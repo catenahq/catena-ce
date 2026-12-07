@@ -152,7 +152,7 @@
     # divergent). bootstrap/roles/host_hardening/defaults/main.yml holds the
     # values and their reasons.
     - { role: host_hardening, tags: [host_hardening, hardening] }
-    - { role: storage, tags: [storage] } # mount block volume at /srv/catena (+ optional bulk)
+    - { role: storage, tags: [storage] } # create the data prefix /srv/catena
     - { role: docker, tags: [docker] } # Docker CE + single-node swarm init
     # The panel's runner account, its SSH key pair and the host key it trusts,
     # and the bind-mount sources its service needs. Bootstrap-side (boundary.yml

@@ -224,6 +224,17 @@
           {{ _swarm_diag_taskps.stdout | default('(none)') }}
       when: _swarm_deploy_transient | bool
 
+    # A registry that does not answer is not back by the next attempt a second
+    # later: wait longer after each one.
+    - name: "Swarm: wait for the registry before the retry ({{ svc_name }})"
+      ansible.builtin.pause:
+        seconds: "{{ 60 * _swarm_deploy_attempt_n | int }}"
+      when:
+        - _swarm_deploy_transient | bool
+        - >-
+          ((_swarm_deploy.stdout | default('')) ~ (_swarm_deploy.stderr | default(''))
+          ~ (_swarm_diag_taskps.stdout | default(''))) is search('failed to resolve reference')
+
     - name: "Swarm: fail hard on non-transient deploy error ({{ svc_name }})"
       ansible.builtin.fail:
         msg: |
