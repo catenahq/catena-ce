@@ -182,11 +182,28 @@ def test_a_closed_session_leaves_the_leg_running_to_its_end(tmp_path):
     assert run.stdout.readline() == "line 1\n"
     run.stdout.close()
     assert run.wait(timeout=10) == 7
-    (log,) = (tmp_path / "logs").iterdir()
+    (log,) = (tmp_path / "logs").glob("*.log")
     lines = log.read_text().splitlines()
     assert [f"line {i}" for i in range(1, 21)] == [l for l in lines if l.startswith("line ")]
     assert "catena-install: done" in lines
     assert not (tmp_path / "work").exists()
+
+
+def test_the_status_is_written_beside_the_log_once_the_log_is_whole(tmp_path):
+    """An installer whose connection dropped follows the log to this status
+    (installer/catena_installer/follow_leg.py)."""
+    body = 'for i in $(seq 1 200); do echo "line $i"; done\nexit 7'
+    done = subprocess.run(_leg(tmp_path, body), stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True)
+    assert done.returncode == 7
+    (log,) = (tmp_path / "logs").glob("*.log")
+    assert log.with_name(log.name + ".rc").read_text() == "7\n"
+    assert log.read_text().splitlines()[-1] == "line 200"
+
+
+def test_the_log_names_itself_on_its_first_line():
+    """The installer learns from it which log to follow."""
+    assert 'start_log\nsay "logging to $log"\n' in SCRIPT.read_text()
 
 
 def test_the_passwords_block_reaches_the_session_and_stays_out_of_the_log(tmp_path):
@@ -195,7 +212,7 @@ def test_the_passwords_block_reaches_the_session_and_stays_out_of_the_log(tmp_pa
     assert done.returncode == 0, done.stderr
     assert _block(done.stdout) == ["-----BEGIN CATENA PASSWORDS-----", BLOCK,
                                    "-----END CATENA PASSWORDS-----"]
-    (log,) = (tmp_path / "logs").iterdir()
+    (log,) = (tmp_path / "logs").glob("*.log")
     text = log.read_text()
     assert "before" in text and "after" in text
     assert "CATENA PASSWORDS" not in text and "admin_password" not in text
@@ -219,12 +236,15 @@ def test_the_logs_are_private_and_only_the_newest_ten_stay(tmp_path):
     logs.mkdir(mode=0o755)
     for day in range(1, 13):
         (logs / f"system-202001{day:02d}T000000Z.log").write_text("old")
+        (logs / f"system-202001{day:02d}T000000Z.log.rc").write_text("0\n")
     (logs / "accounts-20200101T000000Z.log").write_text("other leg")
     done = subprocess.run(_leg(tmp_path, "echo hi"), capture_output=True, text=True,
                           stdin=subprocess.DEVNULL)
     assert done.returncode == 0, done.stderr
-    system = sorted(p for p in logs.iterdir() if p.name.startswith("system-"))
+    system = sorted(logs.glob("system-*.log"))
     assert len(system) == 10 and system[0].name == "system-20200104T000000Z.log"
+    assert not (logs / "system-20200103T000000Z.log.rc").exists()
+    assert (logs / "system-20200104T000000Z.log.rc").exists()
     assert (logs / "accounts-20200101T000000Z.log").exists()
     assert stat.S_IMODE(logs.stat().st_mode) == 0o700
     assert stat.S_IMODE(system[-1].stat().st_mode) == 0o600 and system[-1].read_text() == "hi\n"

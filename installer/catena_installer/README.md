@@ -47,6 +47,13 @@ it runs, and repairs it.
 6. The page opens the `panel` account's forward and links the panel;
    `connect` does the same from the console.
 
+Each leg runs to its end on the server whatever happens to the connection.
+The installer waits for a leg as long as it prints: a connection that drops is
+opened again, every 10 seconds, and the leg followed from the first line of
+its server log the installer has not shown yet (`follow_leg.py`) to the status
+the leg writes beside that log. It stops waiting after 15 minutes without a
+line, and says the leg runs on.
+
 `--release vX.Y.Z` moves the server to that release with that release's own
 code and records it, the same end state as the panel's update. Without it the
 server keeps the release it records, and a new server gets the newest one.

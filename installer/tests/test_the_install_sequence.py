@@ -19,6 +19,7 @@ from catena_installer import checks, install, remote
 
 ANSIBLE = Path(__file__).resolve().parents[2] / "ansible"
 UPLOAD = "/tmp/catena-install.abc123"
+LOG = "/var/lib/catena/install/logs/system-20260101T000000Z.log"
 
 
 class FakeSession:
@@ -29,12 +30,17 @@ class FakeSession:
         self.server.events.append(("upload", self.user, dict(files)))
         return UPLOAD
 
-    def run(self, command: str, on_line, bound=None, silence=None) -> int:
+    def run(self, command: str, on_line, silence=None) -> int:
         self.server.events.append(("run", self.user, command))
         if command.startswith("rm -rf"):
             return 0
+        if "python3 -c " in command:
+            self.server.silences["follow"] = silence
+            for line in self.server.prints.get("follow", []):
+                on_line(line)
+            return self.server.rc.get("follow", 0)
         leg = re.search(r"--leg (\w+)", command).group(1)
-        self.server.bounds[leg] = (bound, silence)
+        self.server.silences[leg] = silence
         for line in self.server.prints.get(leg, []):
             on_line(line)
         if leg in self.server.stops:
@@ -58,7 +64,7 @@ class FakeServer:
         self.prints: dict[str, list[str]] = {}
         self.rc: dict[str, int] = {}
         self.stops: dict[str, Exception] = {}
-        self.bounds: dict[str, tuple] = {}
+        self.silences: dict[str, float] = {}
         self.passwords: list[tuple] = []
 
     def connect_key(self, host, port, user, key, *, reinstalled=False, record=True):
@@ -243,27 +249,93 @@ def test_the_passwords_come_back_apart_from_the_log(monkeypatch, inventory):
     assert "bootstrap" in lines and "converge" in lines and "SAVE THESE" not in lines
 
 
-def test_each_leg_runs_under_its_whole_bound_and_the_silence_bound(monkeypatch, inventory):
+def test_a_leg_is_bounded_by_its_silence_only(monkeypatch, inventory):
+    """A slow server keeps printing: no bound on a leg's whole run."""
     server = FakeServer(key_opens={"ops"})
     _wire(monkeypatch, server)
     _run(inventory)
-    assert server.bounds == {"accounts": (600.0, 900.0), "system": (2700.0, 900.0)}
+    assert server.silences == {"accounts": 900.0, "system": 900.0}
 
 
-@pytest.mark.parametrize("stop, what", [
-    (remote.Silent("quiet"), "leg system printed nothing for 900 s"),
-    (remote.Overrun("long"), "leg system did not end within 2700 s"),
-])
-def test_a_stopped_leg_names_the_bound_and_its_last_line(monkeypatch, inventory, stop, what):
+def test_a_quiet_leg_names_the_bound_its_last_line_and_its_log(monkeypatch, inventory):
     server = FakeServer(key_opens={"ops"})
-    server.prints["system"] = ["TASK [swarm : deploy keycloak]", ""]
-    server.stops["system"] = stop
+    server.prints["system"] = [f"catena-install: logging to {LOG}",
+                               "TASK [swarm : deploy keycloak]", ""]
+    server.stops["system"] = remote.Silent("quiet")
     _wire(monkeypatch, server)
     rc, lines, _ = _run(inventory)
     assert rc == 1
     assert lines[-1] == (
-        f"catena-installer: {what}; the last line it printed was: TASK [swarm : deploy keycloak]; "
-        "the leg's output so far is in /var/lib/catena/install/logs on the server")
+        "catena-installer: leg system printed nothing for 900 s; the last line it printed "
+        "was: TASK [swarm : deploy keycloak]; it runs on to its end on the server, "
+        f"its output is in {LOG}")
+
+
+def _dropped(monkeypatch, inventory) -> FakeServer:
+    """A system leg whose connection drops after three lines of its log and
+    the passwords block."""
+    server = FakeServer(key_opens={"ops"})
+    server.prints["system"] = [f"catena-install: logging to {LOG}", "bootstrap",
+                               install.KEYSET_BEGIN, "SAVE THESE", install.KEYSET_END,
+                               "converge started"]
+    server.stops["system"] = remote.Lost("the connection to 203.0.113.10 was lost")
+    _wire(monkeypatch, server)
+    return server
+
+
+def test_a_dropped_connection_follows_the_log_from_the_first_line_not_seen(
+        monkeypatch, inventory):
+    server = _dropped(monkeypatch, inventory)
+    server.prints["follow"] = ["converge ended", "validate"]
+    server.rc["follow"] = install.VALIDATION_FAILED
+    ran = _wire(monkeypatch, server)
+    rc, lines, blocks = _run(inventory)
+    assert rc == install.VALIDATION_FAILED
+    follow = server.runs()[-1][1]
+    assert follow.startswith("sudo -n python3 -c ")
+    assert follow.endswith(f" {LOG} 3"), "the passwords block is not in the log"
+    assert [e[1] for e in server.events if e[0] == "login"] == ["ops", "ops", "ops"]
+    assert blocks == [["SAVE THESE"]]
+    assert lines[-2:] == ["converge ended", "validate"]
+    assert server.silences["follow"] == 900.0
+    assert ran == [("ops", "203.0.113.10")], "the outside checks run on the new session"
+
+
+def test_a_leg_gone_without_a_status_is_a_failure(monkeypatch, inventory):
+    server = _dropped(monkeypatch, inventory)
+    server.rc["follow"] = install.LEG_GONE
+    rc, lines, _ = _run(inventory)
+    assert rc == 1
+    assert "leg system ended on the server without a status" in lines[-1]
+
+
+def test_no_login_for_the_silence_bound_stops_following(monkeypatch, inventory):
+    server = _dropped(monkeypatch, inventory)
+    logins = iter([server.connect_key] * 2)  # the first login and the system leg's
+
+    def connect_key(host, port, user, key, **kw):
+        login = next(logins, None)
+        if login:
+            return login(host, port, user, key, **kw)
+        raise remote.Unreachable(f"nothing answers SSH at {host}")
+
+    monkeypatch.setattr(remote, "connect_key", connect_key)
+    monkeypatch.setattr(install, "LEG_SILENCE", 0.0)
+    rc, lines, _ = _run(inventory)
+    assert rc == 1
+    assert "no login succeeded for 0 s since its last line" in lines[-1]
+    assert "it runs on to its end on the server" in lines[-1]
+
+
+def test_a_connection_dropped_before_the_log_is_named_is_a_failure(monkeypatch, inventory):
+    """Nothing to follow: the starter was still fetching or waiting."""
+    server = FakeServer(key_opens={"ops"})
+    server.prints["system"] = ["catena-install: waiting for an earlier install"]
+    server.stops["system"] = remote.Lost("the connection to 203.0.113.10 was lost")
+    _wire(monkeypatch, server)
+    rc, lines, _ = _run(inventory)
+    assert rc == 1 and "was lost" in lines[-1]
+    assert not any("python3 -c" in c for _, c in server.runs())
 
 
 def test_a_leg_stopped_inside_the_passwords_block_never_names_a_password(monkeypatch, inventory):
