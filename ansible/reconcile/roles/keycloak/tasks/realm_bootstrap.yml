@@ -251,7 +251,7 @@
     server=http://localhost:{{ keycloak_internal_port }}
     ct=$(/usr/local/bin/catena-container {{ keycloak_compose_name | quote }} {{ keycloak_server_service | quote }}) || exit $?
     [ -n "$ct" ] || { echo "no running keycloak container right now" >&2; exit 1; }
-    kc() { docker exec -e KC_CLI_CLIENT_SECRET -e KC_CLI_PASSWORD "$ct" /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_CLI_CLIENT_SECRET -e KC_CLI_PASSWORD -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} "$ct" /opt/keycloak/bin/kcadm.sh "$@"; }
     ready() { docker exec "$ct" bash -c 'exec 3<>/dev/tcp/127.0.0.1/{{ keycloak_management_port }} && printf "GET {{ keycloak_health_path }} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && head -1 <&3 | grep -q 200'; }
     acts() {
       kc config credentials --server "$server" --realm master --client "$client" \
@@ -289,10 +289,10 @@
       "$client" "Signs the converge and its realm imports in to the master realm." "$KC_CLI_CLIENT_SECRET")
     id=$(kc get clients -r master -q "clientId=$client" --fields id --format csv --noquotes)
     if [ -z "$id" ]; then
-      printf '%s' "$rep" | docker exec -i "$ct" /opt/keycloak/bin/kcadm.sh create clients -r master -f -
+      printf '%s' "$rep" | docker exec -i -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} "$ct" /opt/keycloak/bin/kcadm.sh create clients -r master -f -
       echo "created: $client"
     else
-      printf '%s' "$rep" | docker exec -i "$ct" /opt/keycloak/bin/kcadm.sh update "clients/$id" -r master -m -f -
+      printf '%s' "$rep" | docker exec -i -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} "$ct" /opt/keycloak/bin/kcadm.sh update "clients/$id" -r master -m -f -
       echo "secret reset: $client"
     fi
     kc add-roles -r master --uusername "service-account-$client" --rolename admin
@@ -350,7 +350,7 @@
 - name: "Keycloak realm: the Catena extension is loaded"
   ansible.builtin.shell: |
     set -euo pipefail
-    docker exec {{ _kc_master_login.stdout | quote }} /opt/keycloak/bin/kcadm.sh get serverinfo \
+    docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _kc_master_login.stdout | quote }} /opt/keycloak/bin/kcadm.sh get serverinfo \
       | python3 -c '
     import json, sys
     providers = json.load(sys.stdin)["providers"]
@@ -389,7 +389,7 @@
     old={{ _kc_recorded_admin_email | quote }}
     new={{ admin_email | quote }}
     realm={{ keycloak_realm | quote }}
-    kc() { docker exec {{ _kc_master_login.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _kc_master_login.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     user_id() { kc get users -r "$1" -q "username=$2" -q exact=true --fields id --format csv --noquotes; }
     old_id=$(user_id master "$old")
     new_id=$(user_id master "$new")
@@ -429,6 +429,8 @@
     argv:
       - docker
       - exec
+      - -e
+      - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
       - "{{ _kc_master_login.stdout }}"
       - /opt/keycloak/bin/kcadm.sh
       - get
@@ -452,6 +454,8 @@
     argv:
       - docker
       - exec
+      - -e
+      - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
       - "{{ _kc_master_login.stdout }}"
       - /opt/keycloak/bin/kcadm.sh
       - get
@@ -669,6 +673,8 @@
     argv:
       - docker
       - exec
+      - -e
+      - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
       - "{{ _keycloak_realm_server_ct.stdout }}"
       - /opt/keycloak/bin/kcadm.sh
       - update
@@ -684,6 +690,8 @@
     argv:
       - docker
       - exec
+      - -e
+      - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
       - "{{ _keycloak_realm_server_ct.stdout }}"
       - /opt/keycloak/bin/kcadm.sh
       - get
@@ -730,6 +738,8 @@
         argv:
           - docker
           - exec
+          - -e
+          - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
           - "{{ _keycloak_realm_server_ct.stdout }}"
           - /opt/keycloak/bin/kcadm.sh
           - get
@@ -760,6 +770,8 @@
         argv:
           - docker
           - exec
+          - -e
+          - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
           - "{{ _keycloak_realm_server_ct.stdout }}"
           - /opt/keycloak/bin/kcadm.sh
           - update
@@ -773,6 +785,8 @@
         argv:
           - docker
           - exec
+          - -e
+          - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
           - "{{ _keycloak_realm_server_ct.stdout }}"
           - /opt/keycloak/bin/kcadm.sh
           - update
@@ -803,6 +817,8 @@
         argv:
           - docker
           - exec
+          - -e
+          - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
           - "{{ _keycloak_realm_server_ct.stdout }}"
           - /opt/keycloak/bin/kcadm.sh
           - update
@@ -829,7 +845,7 @@
 - name: "Keycloak realm: the master realm locks out wrong passwords and asks its admin for a second factor"
   ansible.builtin.shell: |
     set -euo pipefail
-    kc() { docker exec {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     admin={{ admin_email | quote }}
     enforce={{ ('true' if keycloak_enforce_mfa | bool else 'false') | quote }}
     record={{ keycloak_master_admins_path | quote }}
@@ -900,7 +916,7 @@
 - name: "Keycloak realm: each tier group holds its tier role"
   ansible.builtin.shell: |
     set -euo pipefail
-    kc() { docker exec {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     realm={{ keycloak_realm | quote }}
     role={{ item.role | quote }}
     group={{ ('/' ~ item.group) | quote }}
@@ -939,7 +955,7 @@
 - name: "Keycloak realm: the default client scopes hold the ones applications need"
   ansible.builtin.shell: |
     set -euo pipefail
-    kc() { docker exec {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     realm={{ keycloak_realm | quote }}
     held=$(kc get default-default-client-scopes -r "$realm" --fields name --format csv --noquotes)
     scopes=$(kc get client-scopes -r "$realm" --fields id,name --format csv --noquotes)
@@ -972,7 +988,7 @@
 - name: "Keycloak realm: an empty /admin gets the realm admin back"
   ansible.builtin.shell: |
     set -euo pipefail
-    kc() { docker exec {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     realm={{ keycloak_realm | quote }}
     admin={{ admin_email | quote }}
     group=$(kc get group-by-path/admin -r "$realm" --fields id --format csv --noquotes)
@@ -1001,7 +1017,7 @@
 - name: "Keycloak realm: the realm admin holds the realm-admin role once"
   ansible.builtin.shell: |
     set -euo pipefail
-    kc() { docker exec {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     realm={{ keycloak_realm | quote }}
     admin={{ admin_email | quote }}
     user=$(kc get users -r "$realm" -q "username=$admin" -q exact=true --fields id --format csv --noquotes)
@@ -1032,7 +1048,7 @@
     IFS= read -r first
     IFS= read -r last
     export first last
-    kc() { docker exec -i {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -i -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     admin={{ admin_email | quote }}
     for realm in master {{ keycloak_realm | quote }}; do
       id=$(kc get users -r "$realm" -q "username=$admin" -q exact=true --fields id --format csv --noquotes)
@@ -1079,7 +1095,7 @@
 - name: "Keycloak realm: identity providers run the current post-broker-login flow"
   ansible.builtin.shell: |
     set -euo pipefail
-    kc() { docker exec {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     realm={{ keycloak_realm | quote }}
     current={{ keycloak_signin.aliases.post_broker_login | quote }}
     providers=$(kc get identity-provider/instances -r "$realm" -q type=USER_AUTHENTICATION -q max=100000 --fields alias,postBrokerLoginFlowAlias --format csv --noquotes)
@@ -1111,7 +1127,7 @@
 - name: "Keycloak realm: every identity provider runs the tier check after a brokered sign-in"
   ansible.builtin.shell: |
     set -euo pipefail
-    kc() { docker exec {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     realm={{ keycloak_realm | quote }}
     providers=$(kc get identity-provider/instances -r "$realm" -q type=USER_AUTHENTICATION -q max=100000 --fields alias,postBrokerLoginFlowAlias --format csv --noquotes)
     unbound=0
@@ -1134,6 +1150,8 @@
     argv:
       - docker
       - exec
+      - -e
+      - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
       - "{{ _keycloak_realm_server_ct.stdout }}"
       - /opt/keycloak/bin/kcadm.sh
       - get
@@ -1165,7 +1183,8 @@
 - name: "Keycloak realm: the sign-in page name follows the domain"
   ansible.builtin.command:
     argv: >-
-      {{ ['docker', 'exec', _keycloak_realm_server_ct.stdout,
+      {{ ['docker', 'exec', '-e', 'KC_OPTS=' ~ keycloak_kcadm_jvm_opts,
+          _keycloak_realm_server_ct.stdout,
           '/opt/keycloak/bin/kcadm.sh', 'update', 'realms/' ~ keycloak_realm]
          + _keycloak_signin_name_sets }}
   vars:
@@ -1195,7 +1214,8 @@
 - name: "Keycloak realm: record the mail settings Catena wrote"
   ansible.builtin.command:
     argv: >-
-      {{ ['docker', 'exec', _keycloak_realm_server_ct.stdout,
+      {{ ['docker', 'exec', '-e', 'KC_OPTS=' ~ keycloak_kcadm_jvm_opts,
+          _keycloak_realm_server_ct.stdout,
           '/opt/keycloak/bin/kcadm.sh', 'update', 'realms/' ~ keycloak_realm]
          + _keycloak_mail_record_sets }}
   vars:
@@ -1215,6 +1235,8 @@
     argv:
       - docker
       - exec
+      - -e
+      - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
       - "{{ _keycloak_realm_server_ct.stdout }}"
       - /opt/keycloak/bin/kcadm.sh
       - get
@@ -1276,7 +1298,7 @@
 - name: "Keycloak realm: read the sign-in flows and what names them"
   ansible.builtin.shell: |
     set -euo pipefail
-    kc() { docker exec {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     realm={{ keycloak_realm | quote }}
     FLOWS=$(kc get authentication/flows -r "$realm" --fields id,alias,topLevel)
     REALM=$(kc get "realms/$realm")
@@ -1302,7 +1324,7 @@
 - name: "Keycloak realm: delete the sign-in flows nothing names"
   ansible.builtin.shell: |
     set -uo pipefail
-    if err=$(docker exec {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh delete {{ ('authentication/flows/' ~ item.id) | quote }} -r {{ keycloak_realm | quote }} 2>&1); then
+    if err=$(docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ _keycloak_realm_server_ct.stdout | quote }} /opt/keycloak/bin/kcadm.sh delete {{ ('authentication/flows/' ~ item.id) | quote }} -r {{ keycloak_realm | quote }} 2>&1); then
       echo "deleted: {{ item.alias }}"
     else
       echo "kept: {{ item.alias }}: $(printf '%s' "$err" | tr '\r\n' '  ')"

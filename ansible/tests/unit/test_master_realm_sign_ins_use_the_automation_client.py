@@ -240,7 +240,8 @@ def _script(task: dict, **extra) -> str:
         "keycloak_internal_port": 8080, "keycloak_management_port": 9000,
         "keycloak_health_path": "/health/ready", "keycloak_automation_client_id": CLIENT,
         "admin_email": ADMIN, "_kc_recorded_admin_email": "",
-        "keycloak_automation_token_lifespan_s": LIFESPAN, **extra,
+        "keycloak_automation_token_lifespan_s": LIFESPAN,
+        "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1", **extra,
     }
     script = _template(task["ansible.builtin.shell"], variables)
     return script.replace("/usr/local/bin/catena-container",
