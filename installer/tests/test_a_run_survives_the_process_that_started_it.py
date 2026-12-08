@@ -40,6 +40,18 @@ def test_answers_come_back_through_the_env_and_credentials_do_not(tmp_path):
     assert "provider-secret" not in _files_text(tmp_path / "clientco")
 
 
+def test_a_pasted_answer_reaches_the_env_without_its_spaces(tmp_path):
+    """An address pasted with a trailing space reached the server as
+    `--advertise-addr "77.216.220.158 "`, which `docker swarm init` refuses."""
+    r = run_mod.load(tmp_path / "clientco", SECRETS)
+    r.answer("HOST_PUBLIC_IP", " 198.51.100.7 \t", secret=False)
+    r.answer("host_initial_password", " pw ", secret=True)
+    r.save()
+    env = run_mod.seed().read_existing_env(r.env_path)
+    assert env["HOST_PUBLIC_IP"] == "198.51.100.7"
+    assert r.secrets["host_initial_password"] == " pw "
+
+
 def test_the_env_is_the_one_the_console_reads(tmp_path):
     """seed's reader parses what the page saved, so `catena-installer install
     --inventory clientco` and the page agree about every value."""
