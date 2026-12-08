@@ -21,6 +21,8 @@ _CHECKOUT = PACKAGE.parents[1] / "ansible"
 TREE = _BUNDLED if (_BUNDLED / "seed.py").is_file() else _CHECKOUT
 
 STARTER = PACKAGE / "starter.sh"
+# Run on the server to follow a leg whose connection dropped.
+FOLLOWER = PACKAGE / "follow_leg.py"
 
 # Sent to the server with the starter on the leg that fetches the release,
 # side by side: the fetcher and the modules it imports from beside it.

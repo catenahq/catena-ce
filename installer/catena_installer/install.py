@@ -22,6 +22,7 @@ into a 0700 directory removed when the leg ends.
 
 from __future__ import annotations
 
+import re
 import shlex
 import time
 from dataclasses import dataclass, field
@@ -44,14 +45,18 @@ PANEL_USER = "panel"
 # install-host.sh's status for an install whose checks failed.
 VALIDATION_FAILED = 3
 
-# Seconds a leg may run as a whole, its retries included. The accounts leg
-# fetches the release from the registry; the system leg pulls the images and
-# converges, which takes longer than 15 minutes on a 2-CPU server.
-LEG_BOUND = {"accounts": 600.0, "system": 2700.0, "uninstall": 600.0}
-# Seconds a leg may print nothing: above the longest bound one of its tasks
-# has (a swarm stack deploy, 600 s), so a task that times out and retries
-# prints before it.
+# Seconds the installer waits for a leg's next line, a dropped connection's
+# reconnects included, before it stops waiting: above the longest bound one of
+# its tasks has (a swarm stack deploy, 600 s), so a task that times out and
+# retries prints before it. A leg has no bound on its whole run: a slow server
+# keeps printing, and the installer keeps following it.
 LEG_SILENCE = 900.0
+# Seconds between two logins after a dropped connection.
+RECONNECT_PAUSE = 10.0
+# The first line of a leg's log, which names it (install-host.sh).
+LOG_LINE = re.compile(r"^catena-install: logging to (/\S+\.log)$")
+# follow_leg.py's status for a leg that ended without writing one.
+LEG_GONE = 125
 
 
 class PasswordNeeded(remote.AuthRefused):
@@ -196,9 +201,16 @@ def _connect_retrying(server: Server, user: str) -> remote.Session:
 
 
 def _leg(session: remote.Session, server: Server, opts: Options,
-         feed: Callable[[str], None], leg: str) -> int:
+         feed: Callable[[str], None], leg: str) -> tuple[int, remote.Session]:
     """Send the leg's files, run the starter through sudo, stream its output
-    to `feed`, and remove the files."""
+    to `feed`, and remove the files; the leg's status and the session it ended
+    on.
+
+    A connection that drops once the leg named its log is opened again, and
+    the leg is followed from the first line of its log not seen yet
+    (follow_leg.py) to its status. The installer stops waiting only after
+    LEG_SILENCE seconds without a line, and the leg still runs to its end on
+    the server then."""
     fetch_release = leg in ("accounts", "uninstall")
     files = {
         "starter.sh": tree.STARTER.read_bytes(),
@@ -245,31 +257,84 @@ def _leg(session: remote.Session, server: Server, opts: Options,
         # Expanded by the server's shell: the session install-host.sh proves.
         command += ' --session "$SSH_CONNECTION"'
     # The last line the leg printed outside the passwords block, for the
-    # message of a leg that overruns.
-    last = {"line": "", "in_keyset": False}
+    # message of a leg that goes quiet; its log, once it names it, and how
+    # many of the log's lines came through (the passwords block is not in it).
+    last = {"line": "", "in_keyset": False, "log": "", "logged": 0,
+            "heard": time.monotonic()}
 
     def heard(text: str) -> None:
+        last["heard"] = time.monotonic()
         if text == KEYSET_BEGIN:
             last["in_keyset"] = True
         elif text == KEYSET_END:
             last["in_keyset"] = False
-        elif text.strip() and not last["in_keyset"]:
-            last["line"] = text.strip()
+        elif not last["in_keyset"]:
+            named = LOG_LINE.match(text)
+            if named:
+                last["log"], last["logged"] = named.group(1), 0
+            if last["log"]:
+                last["logged"] += 1
+            if text.strip():
+                last["line"] = text.strip()
         feed(text)
 
-    try:
-        return session.run(command, heard, LEG_BOUND[leg], LEG_SILENCE)
-    except remote.Overrun as exc:
-        if isinstance(exc, remote.Silent):
-            what = f"printed nothing for {LEG_SILENCE:.0f} s"
-        else:
-            what = f"did not end within {LEG_BOUND[leg]:.0f} s"
-        raise remote.RemoteError(
+    def stopped(what: str) -> remote.RemoteError:
+        return remote.RemoteError(
             f"leg {leg} {what}; the last line it printed was: "
-            f"{last['line'] or '(none)'}; the leg's output so far is in "
-            "/var/lib/catena/install/logs on the server") from exc
+            f"{last['line'] or '(none)'}; it runs on to its end on the server, "
+            f"its output is in {last['log'] or '/var/lib/catena/install/logs'}")
+
+    following, ended = False, False
+    try:
+        while True:
+            try:
+                rc = session.run(command, heard, LEG_SILENCE)
+            except remote.Silent as exc:
+                raise stopped(f"printed nothing for {LEG_SILENCE:.0f} s") from exc
+            except remote.Lost as exc:
+                if not last["log"]:
+                    raise
+                feed(f"catena-installer: {exc}; logging in again to follow "
+                     f"{last['log']}")
+                session.close()
+                session = _reconnect(server, session.user, last["heard"], exc)
+                command = (f"{sudo}python3 -c "
+                           f"{shlex.quote(tree.FOLLOWER.read_text(encoding='utf-8'))} "
+                           f"{shlex.quote(last['log'])} {last['logged']}")
+                following = True
+                continue
+            if following and rc == LEG_GONE:
+                raise stopped("ended on the server without a status")
+            ended = True
+            return rc, session
     finally:
-        session.run(f"rm -rf {shlex.quote(upload)}", lambda _line: None)
+        try:
+            session.run(f"rm -rf {shlex.quote(upload)}", lambda _line: None)
+        except remote.RemoteError:
+            # A connection lost again: the directory holds the .env and the
+            # public key only (install-host.sh removed the adopt file).
+            pass
+        if following and not ended:
+            # The caller closes the session it gave; this one is ours.
+            session.close()
+
+
+def _reconnect(server: Server, user: str, heard: float,
+               lost: remote.Lost) -> remote.Session:
+    """A new login as `user`, tried every RECONNECT_PAUSE seconds until
+    LEG_SILENCE seconds have passed since the leg's last line."""
+    while True:
+        try:
+            return remote.connect_key(server.host, server.port, user, server.key)
+        except (remote.HostKeyChanged, remote.AuthRefused):
+            raise
+        except (remote.RemoteError, OSError) as exc:
+            if time.monotonic() - heard > LEG_SILENCE:
+                raise remote.RemoteError(
+                    f"{lost}, and no login succeeded for {LEG_SILENCE:.0f} s "
+                    f"since its last line: {exc}; it runs on to its end on the "
+                    "server") from exc
+            time.sleep(RECONNECT_PAUSE)
 
 
 def run(inv_dir: Path, opts: Options, out: Output) -> int:
@@ -288,7 +353,7 @@ def run(inv_dir: Path, opts: Options, out: Output) -> int:
         session = login(server, opts, out.line)
         out.line(f"catena-installer: logged in as {session.user}@{server.host}")
         try:
-            rc = _leg(session, server, opts, out.feed, "accounts")
+            rc, session = _leg(session, server, opts, out.feed, "accounts")
         finally:
             session.close()
         if rc != 0:
@@ -297,7 +362,7 @@ def run(inv_dir: Path, opts: Options, out: Output) -> int:
                  f"with {server.key}")
         session = _connect_retrying(server, server.ops_user)
         try:
-            rc = _leg(session, server, opts, out.feed, "system")
+            rc, session = _leg(session, server, opts, out.feed, "system")
             if rc in (0, VALIDATION_FAILED) and opts.outside_checks:
                 if not checks.run(session, server.public_ip, out.line):
                     rc = rc or VALIDATION_FAILED
@@ -319,7 +384,8 @@ def uninstall(inv_dir: Path, opts: Options, line: Callable[[str], None]) -> int:
         session = remote.connect_key(server.host, server.port, server.ops_user,
                                      server.key, reinstalled=opts.reinstalled)
         try:
-            return _leg(session, server, opts, line, "uninstall")
+            rc, session = _leg(session, server, opts, line, "uninstall")
+            return rc
         finally:
             session.close()
     except (remote.RemoteError, keys.KeyPairError, OSError) as exc:
