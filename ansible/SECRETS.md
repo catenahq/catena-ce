@@ -61,8 +61,6 @@ ride the backup, because it is what unlocks the backup.
 | `admin_password` | first login (Keycloak + this panel) | on-box mint, **shown once** | no |
 | `console_recovery_password` | break-glass login for `ops` at the provider KVM / serial console | on-box mint, **shown once** | **yes** |
 | `smtp_password` | outbound mail (opt) | Server settings > Mail | no |
-| `storage_bulk_username` | CIFS bulk mount (opt; NFS needs neither) | Server settings > Storage share | no |
-| `storage_bulk_password` | ^ | Server settings > Storage share | no |
 | `catena_license` | Polar subscription key (opt; empty is Community) | Server settings > Subscription and support | no |
 
 `backup_restic_password`, `admin_password` and
@@ -129,9 +127,7 @@ the installer needs to reach and install the server, and what is hard to
 change afterwards.
 
 **Inventory `.env` (the installer's):** `HOST_PUBLIC_IP`, `HOST_INITIAL_USER`,
-`HOST_SSH_PORT`, `SSH_PRIVATE_KEY` (its `.pub` beside it), `OPS_USER`,
-`STORAGE_BULK_*` (the bulk mount is applied by an install-only role, so the
-panel could not change it).
+`HOST_SSH_PORT`, `SSH_PRIVATE_KEY` (its `.pub` beside it), `OPS_USER`.
 
 **Store, seeded from the `.env`:** `ADMIN_EMAIL`, `ADMIN_FIRST_NAME`, `ADMIN_LAST_NAME`, `APT_PROXY_URL`,
 `DOCKER_REGISTRY_MIRROR_URL` and the reseeded keys below. The first converge

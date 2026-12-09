@@ -324,19 +324,6 @@ def test_console_recovery_password_is_console_typeable(oc):
     assert all(c.isalnum() or c in "-_" for c in val)
 
 
-def test_cifs_bulk_credentials_are_external(oc):
-    """bootstrap/roles/storage bulk.yml tells the client to enter these in catena-admin
-    > Settings. apply_inputs RAISES for any key outside EXTERNAL_SECRETS, so
-    absent from this set the documented path is closed by code."""
-    for key in ("storage_bulk_username", "storage_bulk_password"):
-        assert key in oc.EXTERNAL_SECRETS
-        assert key not in oc.INTERNAL_SECRETS
-        assert key not in oc.USER_HELD_SECRETS
-    store = {"secrets": {}, "config": {}}
-    oc.apply_inputs(store, secrets_in={"storage_bulk_username": "svc"})
-    assert store["secrets"]["storage_bulk_username"] == "svc"
-
-
 def test_ensure_user_held_does_not_overwrite_adopted(oc):
     """An admin password handed to the loader (adopted first) is preserved;
     only a store with none mints fresh."""

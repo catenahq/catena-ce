@@ -368,9 +368,6 @@ tailscale_apt_source_url: "https://pkgs.tailscale.com/stable/debian/{{ tailscale
 # devices: more space is a disk the client mounts themselves and declares in
 # BACKUP_EXTRA_PATHS.
 storage_mount_point: "/srv/catena"
-storage_bulk_enabled: >-
-  {{ lookup('dotenv', 'STORAGE_BULK_ENABLED', default='false') | bool }}
-storage_bulk_mount_point: "{{ lookup('dotenv', 'STORAGE_BULK_MOUNT_POINT', default='/mnt/bulk') }}"
 
 # --- Backup ---
 # Backup creds, repo and schedule are configured post-install in catena-admin

@@ -7,6 +7,9 @@
 # Leaves the answer in _cf_regen_list, and _cf_regen_listed true once it holds
 # one.
 #
+# Both GETs retry a transport error, 429 and 5xx; 401, 403 and 404 answer at
+# once, so a revoked token or a missing zone stops the run without waiting.
+#
 # For the current domain an unreachable zone or account stops the run. For an
 # outgoing domain it is reported and the run goes on: the kept token may have
 # been revoked, its zone deleted, or it may carry only the DNS scope an extra
@@ -21,9 +24,12 @@
     method: GET
     headers:
       Authorization: "Bearer {{ _cf_regen_api_token }}"
-    status_code: 200
+    status_code: [200, 401, 403, 404]
     return_content: true
   register: _cf_regen_zone_lookup
+  until: _cf_regen_zone_lookup.status | default(-1) in [200, 401, 403, 404]
+  retries: 6
+  delay: 10
   failed_when: >-
     _cf_regen_zone_lookup.status | default(-1) != 200
     and not (_cf_regen_outgoing | default(false) | bool)
@@ -62,9 +68,12 @@
     method: GET
     headers:
       Authorization: "Bearer {{ _cf_regen_api_token }}"
-    status_code: 200
+    status_code: [200, 401, 403, 404]
     return_content: true
   register: _cf_regen_list
+  until: _cf_regen_list.status | default(-1) in [200, 401, 403, 404]
+  retries: 6
+  delay: 10
   failed_when: >-
     _cf_regen_list.status | default(-1) != 200
     and not (_cf_regen_outgoing | default(false) | bool)

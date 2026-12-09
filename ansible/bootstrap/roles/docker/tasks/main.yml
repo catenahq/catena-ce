@@ -10,6 +10,8 @@
 # data-root -- leaving orphan cruft behind on the root FS.
 
 # ─── apt repo ────────────────────────────────────────────────────────────
+# Every download in this role retries: a provider's network can reset one
+# HTTPS connection (errno 104) in an otherwise working minute.
 - name: Ensure apt keyring directory exists
   ansible.builtin.file:
     path: /etc/apt/keyrings
@@ -25,6 +27,10 @@
     owner: root
     group: root
     mode: "0644"
+  register: _docker_apt_key
+  until: _docker_apt_key is succeeded
+  retries: 5
+  delay: 10
 
 - name: Install Docker apt source list
   ansible.builtin.copy:
@@ -53,6 +59,10 @@
   ansible.builtin.apt:
     update_cache: true
   when: docker_source.changed or (_docker_apt_indexed.stdout | default('') | trim | length == 0)
+  register: _docker_apt_update
+  until: _docker_apt_update is succeeded
+  retries: 5
+  delay: 10
 
 # ─── daemon.json BEFORE first install ────────────────────────────────────
 - name: Ensure /etc/docker exists
@@ -112,6 +122,10 @@
     update_cache: true
     cache_valid_time: 3600
   when: "' ok installed' not in (_docker_ce_status.stdout | default(''))"
+  register: _docker_engine_install
+  until: _docker_engine_install is succeeded
+  retries: 5
+  delay: 10
 
 - name: Install the Docker CLI plugins
   ansible.builtin.apt:
@@ -119,6 +133,10 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+  register: _docker_plugin_install
+  until: _docker_plugin_install is succeeded
+  retries: 5
+  delay: 10
 
 - name: "Verify docker binary exists on disk (guard against phantom-installed dpkg state)"
   # If /var/lib/dpkg says docker-ce is installed but /usr/bin/docker is
@@ -170,6 +188,10 @@
     state: present
     update_cache: true
   when: not _docker_bin.stat.exists
+  register: _docker_reinstall
+  until: _docker_reinstall is succeeded
+  retries: 5
+  delay: 10
 
 - name: Ensure docker.service is enabled and running
   ansible.builtin.command:
