@@ -36,7 +36,8 @@ Instructions for AI agents (Claude Code, Codex, etc.) to follow.
 ## Default apps
 
 - `default_apps` (`ansible/playbooks/group_vars/all/main.yml`) pins each default app to its newest catena-templates
-  tag; move the pin when a tag lands.
+  tag; a Renovate pull request (`renovate.json`) moves the pin when a tag lands. Keep every entry's tag
+  `<app>/<version>-<revision>` so the manager reads it.
 - Core wires the default apps through what they declare, never an app-name branch; their addresses are set like
   every app's, never a Settings field.
 

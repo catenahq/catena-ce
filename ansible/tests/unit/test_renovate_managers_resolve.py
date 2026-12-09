@@ -49,18 +49,21 @@ def _pin_file(manager: dict) -> Path:
     return REPO / rel
 
 
-@pytest.mark.parametrize(
-    "manager", _managers(), ids=lambda m: m["depNameTemplate"])
+def _name(manager: dict) -> str:
+    """The default apps' manager takes each dependency's name from the file."""
+    return manager.get("depNameTemplate") or manager["packageNameTemplate"]
+
+
+@pytest.mark.parametrize("manager", _managers(), ids=_name)
 def test_the_manager_points_at_a_file_that_exists(manager):
     path = _pin_file(manager)
     assert path.is_file(), (
-        f"{manager['depNameTemplate']}: {path.relative_to(REPO)} does not "
+        f"{_name(manager)}: {path.relative_to(REPO)} does not "
         "exist, so this manager extracts nothing and Renovate opens no PR "
         "for it -- indistinguishable from an up-to-date pin")
 
 
-@pytest.mark.parametrize(
-    "manager", _managers(), ids=lambda m: m["depNameTemplate"])
+@pytest.mark.parametrize("manager", _managers(), ids=_name)
 def test_the_manager_extracts_a_current_value(manager):
     """Python's re wants (?P<name>...); Renovate's Go RE2 wants (?<name>...).
     The syntaxes are otherwise the same for what these patterns use."""
@@ -72,9 +75,82 @@ def test_the_manager_extracts_a_current_value(manager):
     for pattern in manager["matchStrings"]:
         found += re.findall(pattern.replace("(?<", "(?P<"), text)
     assert found, (
-        f"{manager['depNameTemplate']}: no matchString matched "
+        f"{_name(manager)}: no matchString matched "
         f"{_pin_file(manager).relative_to(REPO)}. The pin changed shape and "
         "this manager has stopped tracking it.")
+
+
+def _re(pattern: str) -> re.Pattern:
+    return re.compile(pattern.replace("(?<", "(?P<"))
+
+
+def _manager(package: str) -> dict:
+    return next(m for m in _managers() if m["packageNameTemplate"] == package)
+
+
+def _versioning(manager: dict) -> re.Pattern:
+    template = manager["versioningTemplate"]
+    assert template.startswith("regex:")
+    return _re(template[len("regex:"):])
+
+
+def test_each_default_apps_tag_is_extracted_under_its_own_app_name():
+    """One manager serves every entry: the name before the slash is the
+    dependency, and extractVersion keeps that app's tags and no other's."""
+    manager = _manager("https://github.com/catenahq/catena-templates")
+    text = (REPO / "ansible/playbooks/group_vars/all/main.yml").read_text()
+    found = _re(manager["matchStrings"][0]).findall(text)
+    apps = yaml.safe_load(text)["default_apps"]
+    assert found and [f"{n}/{v}" for n, v in found] == [a["tag"] for a in apps]
+    for app, version in found:
+        extract = _re(manager["extractVersionTemplate"].replace("{{{depName}}}", app))
+        assert extract.match(f"{app}/{version}").group("version") == version
+        assert not extract.match(f"other/{version}")
+        assert _versioning(manager).match(version), f"{app}/{version} is not <version>-<revision>"
+
+
+def test_the_versioning_of_each_pin_reads_the_pin_it_follows():
+    values = {
+        "quay.io/phasetwo/phasetwo-keycloak": ("ansible/reconcile/roles/keycloak/defaults/main.yml",
+                                               "keycloak_image_tag"),
+        "adorsys/keycloak-config-cli": ("ansible/reconcile/roles/keycloak/defaults/main.yml",
+                                        "keycloak_config_cli_image_tag"),
+        "quay.io/oauth2-proxy/oauth2-proxy": ("ansible/reconcile/roles/oauth2_proxy/defaults/main.yml",
+                                              "oauth2_proxy_image_tag"),
+    }
+    for package, (rel, key) in values.items():
+        pin = yaml.safe_load((REPO / rel).read_text())[key]
+        assert _versioning(_manager(package)).match(pin), f"{key} {pin} does not fit its versioning"
+
+
+def test_the_keycloak_pin_orders_builds_of_one_version_by_their_build_time():
+    versioning = _versioning(_manager("quay.io/phasetwo/phasetwo-keycloak"))
+    older, newer = (versioning.match(f"26.8.2.{t}").groupdict() for t in (1796280215, 1796857876))
+    assert older["patch"] == newer["patch"] and int(older["build"]) < int(newer["build"])
+    assert not versioning.match("26.8.2"), "the re-pushed plain tag is not a pin"
+
+
+def test_the_config_cli_compatibility_is_the_keycloak_major_minor():
+    versioning = _versioning(_manager("adorsys/keycloak-config-cli"))
+    assert versioning.match("6.6.0-26.8.1").group("compatibility") == "26.8"
+    assert not versioning.match("6.6.0-26")
+
+
+def test_the_keycloak_script_is_the_command_the_pin_runs_after_a_move():
+    rules = json.loads(RENOVATE.read_text())["packageRules"]
+    [tasks] = [r["postUpgradeTasks"] for r in rules if "postUpgradeTasks" in r]
+    assert tasks["commands"] == ["python3 ansible/scripts/keycloak_companions.py {{{newVersion}}}"]
+    assert (REPO / "ansible/scripts/keycloak_companions.py").is_file()
+    for rel in tasks["fileFilters"]:
+        assert (REPO / rel).is_file(), rel
+
+
+def test_the_poms_keycloak_and_magic_link_versions_have_one_writer():
+    """The script sets them with the image; the maven manager must not."""
+    rules = json.loads(RENOVATE.read_text())["packageRules"]
+    off = [r for r in rules if r.get("enabled") is False and r.get("matchDatasources") == ["maven"]]
+    names = {n for r in off for n in r["matchPackageNames"]}
+    assert {"org.keycloak:**", "io.phasetwo.keycloak:keycloak-magic-link"} <= names
 
 
 def _image_pins() -> list[dict]:
