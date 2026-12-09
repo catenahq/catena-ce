@@ -2,11 +2,11 @@
 """Move what is tied to the Keycloak image pin when Renovate moves the pin.
 
 Renovate runs it as a postUpgradeTask of the keycloak_image_tag update
-(renovate.json), in the repository root, with the new image tag:
+(renovate.json), in the repository root, after it has written the new tag:
 
-    python3 ansible/scripts/keycloak_companions.py 26.9.0.1800000000
+    python3 ansible/scripts/keycloak_companions.py
 
-It sets, from that tag:
+It reads keycloak_image_tag from the role's defaults and sets, from that tag:
 
 - keycloak.version of the extension's pom: the tag's first three parts;
 - the keycloak-magic-link version of the pom: the one the Phase Two image
@@ -16,8 +16,8 @@ It sets, from that tag:
   major.minor. When adorsys has no build for that minor the pin keeps the
   trailing one.
 
-This runs on the Renovate runner, never on a server. A fetch that fails exits
-non-zero: an unknown answer never leaves a pin unchanged.
+This runs on the Renovate runner, never on a server. A fetch that fails, or a
+pin that does not match exactly once, exits non-zero and writes nothing.
 """
 from __future__ import annotations
 
@@ -35,8 +35,10 @@ DEFAULTS = ROLE / "defaults" / "main.yml"
 POM = ROLE / "provider" / "pom.xml"
 
 LIBS_POM = "https://raw.githubusercontent.com/p2-inc/phasetwo-containers/v{tag}/libs/pom.xml"
-CLI_TAGS = "https://hub.docker.com/v2/repositories/adorsys/keycloak-config-cli/tags?page_size=100"
-MAX_PAGES = 50
+# Docker Hub answers an anonymous request for a page past the tenth with 403,
+# so the listing is filtered by name on the server and capped at ten pages.
+CLI_TAGS = "https://hub.docker.com/v2/repositories/adorsys/keycloak-config-cli/tags?page_size=100&name=-{major}."
+MAX_PAGES = 10
 
 
 def fetch(url: str) -> str:
@@ -52,16 +54,17 @@ def magic_link_version(tag: str, get=fetch) -> str:
     return found.group(1)
 
 
-def cli_tag_names(get=fetch) -> list[str]:
+def cli_tag_names(major: int, get=fetch) -> list[str]:
+    """The tags whose name holds `-<major>.`, over at most MAX_PAGES pages."""
     names: list[str] = []
-    url: str | None = CLI_TAGS
+    url: str | None = CLI_TAGS.format(major=major)
     for _ in range(MAX_PAGES):
-        if not url:
-            return names
         page = json.loads(get(url))
         names += [t["name"] for t in page["results"]]
         url = page.get("next")
-    raise SystemExit(f"adorsys/keycloak-config-cli lists more than {MAX_PAGES} pages of tags")
+        if not url:
+            return names
+    raise SystemExit(f"adorsys/keycloak-config-cli lists more than {MAX_PAGES} pages of tags for -{major}.")
 
 
 def config_cli_tag(tag: str, names: list[str]) -> str | None:
@@ -77,6 +80,15 @@ def config_cli_tag(tag: str, names: list[str]) -> str | None:
     return max(builds)[1] if builds else None
 
 
+def newest_config_cli_tag(tag: str, get=fetch) -> str | None:
+    """Looks in the tag's Keycloak major, then in each major below it."""
+    for major in range(int(tag.split(".")[0]), 0, -1):
+        found = config_cli_tag(tag, cli_tag_names(major, get))
+        if found:
+            return found
+    return None
+
+
 def _replace_one(text: str, pattern: str, value: str, what: str) -> str:
     new, count = re.subn(pattern, lambda m: m.group(1) + value + m.group(2), text)
     if count != 1:
@@ -84,26 +96,32 @@ def _replace_one(text: str, pattern: str, value: str, what: str) -> str:
     return new
 
 
-def apply(root: Path, tag: str, get=fetch) -> None:
-    if not TAG.match(tag):
-        raise SystemExit(f"not a Phase Two image tag: {tag}")
+def image_tag(defaults_text: str) -> str:
+    found = re.search(r'^keycloak_image_tag: "([^"]+)"', defaults_text, re.M)
+    if not found or not TAG.match(found.group(1)):
+        raise SystemExit("keycloak_image_tag is not a Phase Two image tag")
+    return found.group(1)
+
+
+def apply(root: Path, get=fetch) -> None:
+    defaults_file, pom_file = root / DEFAULTS, root / POM
+    defaults = defaults_file.read_text()
+    tag = image_tag(defaults)
     magic = magic_link_version(tag, get)
-    cli = config_cli_tag(tag, cli_tag_names(get))
-    pom = root / POM
-    text = _replace_one(pom.read_text(), r"(<keycloak\.version>)[\d.]+(</keycloak\.version>)",
-                        ".".join(tag.split(".")[:3]), "keycloak.version")
-    text = _replace_one(
-        text, r"(<artifactId>keycloak-magic-link</artifactId>\s*<version>)[\d.]+(</version>)",
+    cli = newest_config_cli_tag(tag, get)
+    pom = _replace_one(pom_file.read_text(), r"(<keycloak\.version>)[\d.]+(</keycloak\.version>)",
+                       ".".join(tag.split(".")[:3]), "keycloak.version")
+    pom = _replace_one(
+        pom, r"(<artifactId>keycloak-magic-link</artifactId>\s*<version>)[\d.]+(</version>)",
         magic, "keycloak-magic-link version")
-    pom.write_text(text)
     if cli:
-        defaults = root / DEFAULTS
-        defaults.write_text(_replace_one(
-            defaults.read_text(), r'(keycloak_config_cli_image_tag: ")[^"]+(")', cli,
-            "keycloak_config_cli_image_tag"))
+        defaults = _replace_one(defaults, r'(keycloak_config_cli_image_tag: ")[^"]+(")', cli,
+                                "keycloak_config_cli_image_tag")
+    pom_file.write_text(pom)
+    defaults_file.write_text(defaults)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: keycloak_companions.py <phasetwo-keycloak image tag>")
-    apply(Path.cwd(), sys.argv[1])
+    if len(sys.argv) != 1:
+        raise SystemExit("usage: keycloak_companions.py (no argument; reads keycloak_image_tag)")
+    apply(Path.cwd())

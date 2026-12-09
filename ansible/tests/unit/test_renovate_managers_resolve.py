@@ -138,8 +138,11 @@ def test_the_config_cli_compatibility_is_the_keycloak_major_minor():
 
 def test_the_keycloak_script_is_the_command_the_pin_runs_after_a_move():
     rules = json.loads(RENOVATE.read_text())["packageRules"]
-    [tasks] = [r["postUpgradeTasks"] for r in rules if "postUpgradeTasks" in r]
-    assert tasks["commands"] == ["python3 ansible/scripts/keycloak_companions.py {{{newVersion}}}"]
+    [rule] = [r for r in rules if "postUpgradeTasks" in r]
+    tasks = rule["postUpgradeTasks"]
+    assert tasks["commands"] == ["python3 ansible/scripts/keycloak_companions.py"]
+    assert tasks["installTools"] == {"python": {}}
+    assert rule["automerge"] is False, "a branch whose task failed would merge itself"
     assert (REPO / "ansible/scripts/keycloak_companions.py").is_file()
     for rel in tasks["fileFilters"]:
         assert (REPO / rel).is_file(), rel

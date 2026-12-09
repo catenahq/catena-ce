@@ -72,20 +72,22 @@
       "minimumReleaseAge": "0 days"
     },
     {
-      "description": "The sign-in server and its proxy move without a wait; a major is its own pull request. The image's companions (the extension's pom and the realm import tool's tag) are set by the script, which the organization's Renovate lists in allowedCommands.",
+      "description": "The sign-in server and its proxy move without a wait; a major is its own pull request.",
       "matchDepNames": ["keycloak-image", "oauth2-proxy"],
       "minimumReleaseAge": "0 days"
     },
     {
-      "description": "The extension's pom and the realm import tool's tag move with the Keycloak image: the script reads the Phase Two build's own pom for the magic-link version and keeps the realm import tool at or under the new Keycloak major.minor.",
+      "description": "The extension's pom and the realm import tool's tag move with the Keycloak image: the script reads the new tag from the role's defaults, takes the magic-link version from the Phase Two build's own pom and keeps the realm import tool at or under the new Keycloak major.minor. A branch whose task failed must not merge on its own, so this pin never automerges.",
       "matchDepNames": ["keycloak-image"],
+      "automerge": false,
       "postUpgradeTasks": {
-        "commands": ["python3 ansible/scripts/keycloak_companions.py {{{newVersion}}}"],
+        "commands": ["python3 ansible/scripts/keycloak_companions.py"],
         "fileFilters": [
           "ansible/reconcile/roles/keycloak/defaults/main.yml",
           "ansible/reconcile/roles/keycloak/provider/pom.xml"
         ],
-        "executionMode": "update"
+        "executionMode": "update",
+        "installTools": { "python": {} }
       }
     },
     {
