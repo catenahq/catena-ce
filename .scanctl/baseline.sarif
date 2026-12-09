@@ -140,6 +140,50 @@
             "acceptedUntil": "2027-01-01",
             "image": "quay.io/oauth2-proxy/oauth2-proxy:v7.15.6-alpine"
           }
+        },
+        {
+          "ruleId": "CVE-2026-136270/adorsys/keycloak-config-cli",
+          "level": "error",
+          "message": {
+            "text": "Package: libc-bin\nInstalled Version: 2.43-2ubuntu2.7\nVulnerability CVE-2026-136270\nSeverity: HIGH\nFixed Version: 2.43-2ubuntu2.8\nLink: [CVE-2026-136270](https://avd.aquasec.com/nvd/cve-2026-136270)"
+          },
+          "properties": {
+            "acceptedUntil": "2027-01-01",
+            "image": "adorsys/keycloak-config-cli:6.6.0-26.8.1"
+          }
+        },
+        {
+          "ruleId": "CVE-2026-136270/adorsys/keycloak-config-cli",
+          "level": "error",
+          "message": {
+            "text": "Package: libc-gconv-modules-extra\nInstalled Version: 2.43-2ubuntu2.7\nVulnerability CVE-2026-136270\nSeverity: HIGH\nFixed Version: 2.43-2ubuntu2.8\nLink: [CVE-2026-136270](https://avd.aquasec.com/nvd/cve-2026-136270)"
+          },
+          "properties": {
+            "acceptedUntil": "2027-01-01",
+            "image": "adorsys/keycloak-config-cli:6.6.0-26.8.1"
+          }
+        },
+        {
+          "ruleId": "CVE-2026-136270/adorsys/keycloak-config-cli",
+          "level": "error",
+          "message": {
+            "text": "Package: libc6\nInstalled Version: 2.43-2ubuntu2.7\nVulnerability CVE-2026-136270\nSeverity: HIGH\nFixed Version: 2.43-2ubuntu2.8\nLink: [CVE-2026-136270](https://avd.aquasec.com/nvd/cve-2026-136270)"
+          },
+          "properties": {
+            "acceptedUntil": "2027-01-01",
+            "image": "adorsys/keycloak-config-cli:6.6.0-26.8.1"
+          }
+        },
+        {
+          "ruleId": "CVE-2026-136270/adorsys/keycloak-config-cli",
+          "level": "error",
+          "message": {
+            "text": "Package: locales\nInstalled Version: 2.43-2ubuntu2.7\nVulnerability CVE-2026-136270\nSeverity: HIGH\nFixed Version: 2.43-2ubuntu2.8\nLink: [CVE-2026-136270](https://avd.aquasec.com/nvd/cve-2026-136270)"
+          },
+          "properties": {
+            "acceptedUntil": "2027-01-01",
+            "image": "adorsys/keycloak-config-cli:6.6.0-26.8.1"
+          }
         }
       ]
     }
