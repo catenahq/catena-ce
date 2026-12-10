@@ -568,7 +568,8 @@ declares. Catena's sign-on extension
 | The maintenance leaves alone an application that is stopped or that was changed through another tool | **no bench yet** |
 | An update moves together all the services of an application that use the same image, runs the application's declared migration once the application answers, and keeps the new version | `bench:app_update_migrates_and_rolls_back#stage-5-moved-together-and-migrated` |
 | An update moves an application to a newer build that its update policy allows, and the maintenance log names the update | `bench:nightly_update_real#stage-3-after-the-night` |
-| An update takes a new version only once it has been out for the wait set in Maintenance > Schedule and steps; a version published again does not restart the wait | **no bench yet** |
+| An update takes a new version only once it has been out for the wait set in Maintenance > Schedule and steps, 3 days unless changed; a version published again does not restart the wait | **no bench yet** |
+| An application added from a repository takes a new version once the newest image that version changes has been out for the wait; a version that changes no image waits from when the server first saw it | **no bench yet** |
 | An application pinned on nightly builds, whose update policy allows major versions, moves onto its newest stable release, with all its images in one deploy | `bench:tag_scheme_migration#stage-3-moved-together` |
 | An application update, scheduled or started by hand, moves the application at most one major version at a time | `bench:app_origin_update#stage-4b-one-major-at-a-time` |
 | An administrator can move an application added from a repository to a newer version from the application's page at any time after its first start, on every edition; the page names the version the application runs and the version the update moves it to | `bench:app_origin_update#stage-4c-the-update-section-names-both-versions` |
