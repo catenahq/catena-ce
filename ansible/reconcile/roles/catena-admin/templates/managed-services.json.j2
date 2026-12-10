@@ -21,6 +21,10 @@
   without its image resolving through one of them would mean the lane bumps it
   and the next converge puts it back.
 
+  An emergency patch for an exploited vulnerability also moves these services,
+  each within its policy below, to the oldest release free of the
+  vulnerability; a fix only past the policy is an alert naming the version.
+
   Client application stacks and the default app (Beszel) are bumped through their folders
   (catena-admin payload/engines/stackupdate) and are not listed here.
   `compose_name` on a stack-deployed entry is what keeps the two apart: the
