@@ -105,6 +105,7 @@ logged in as `ops`, runs the rest of the install.
 | The dashboard is reached through an SSH port forward, made with the `panel` account, to the server's loopback address | `bench:ce_install_suite#stage-3-bare-install` |
 | `connect` opens the `panel` account's port forward to the dashboard from the client's machine | `checks:python`, **no bench yet** |
 | `uninstall` hands the server back to Debian: Debian's package updates run with Debian's default settings again, and no container engine package stays locked at its version | `bench:ce_uninstall#stage-3-handback-asserts` |
+| `uninstall` removes the dashboard and leaves the apps running; running the install again brings the dashboard back | **no bench yet** |
 | `uninstall` prints instructions for tearing down what remains | **no bench yet** |
 | An installer command that runs a single file from `ansible/playbooks/` has that file's name | `audit:check-grid` |
 
