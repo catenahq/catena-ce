@@ -6,7 +6,7 @@ resolving its own name, the baseline packages, the hold on the container
 engine, Debian's unattended-upgrades and its origins, needrestart's restart policy, the journal's storage, the NTP
 servers, the host mail agent kept off port 25, the settings the client changes
 in catena-admin > Server settings, whether this host needs a reboot, the alert hub's
-timer, the hourly licence check, the error reports to Catena support and the hourly verify hook
+timer, the hourly licence check, the hourly origin check, the error reports to Catena support and the hourly verify hook
 of each application. It runs right after `payload`.
 
 ## Packages, updates, journal, clock, mail agent
@@ -110,6 +110,10 @@ A converge that installs the payload fails when the timer is not on the host
 afterwards; a converge on a host whose payload is staged out of band
 (`CATENA_PAYLOAD_INSTALL=false`) says so and leaves the timer to the first
 converge after the payload lands.
+
+## The origin check
+
+`catena-origin-check.timer` runs `catena-origin-check` every hour, after a random delay of up to an hour. The binary and both units ship in the catena-admin payload; this role enables the timer on every host, whatever its edition, treats a missing timer as it treats the licence check's, and its validate tasks check the timer is enabled and active.
 
 ## The error reports
 
