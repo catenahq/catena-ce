@@ -52,6 +52,8 @@ keycloak_providers_jar_max_bytes: 512000
 keycloak_management_port: 9000
 
 # --- DB (inside catena-postgres) ---
+# The address on catena-network that Keycloak reaches the database at.
+keycloak_db_host: "catena-postgres"
 keycloak_db_name: "keycloak"
 keycloak_db_user: "keycloak"
 
