@@ -45,6 +45,7 @@ def _keycloak_service() -> tuple[dict, dict]:
         "ansible_managed": "managed",
         "keycloak_server_service": "server",
         "keycloak_image": "quay.io/phasetwo/phasetwo-keycloak:test",
+        "keycloak_db_host": defaults["keycloak_db_host"],
         "keycloak_db_name": "keycloak",
         "keycloak_db_user": "keycloak",
         "keycloak_db_password": DB_PASSWORD,

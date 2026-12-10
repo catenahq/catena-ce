@@ -174,6 +174,7 @@ def _keycloak_env(zone: str, secondaries: list[str]) -> dict:
         "ansible_managed": "managed",
         "keycloak_server_service": "server",
         "keycloak_image": "quay.io/phasetwo/phasetwo-keycloak:26.6.7.1790010472",
+        "keycloak_db_host": "catena-postgres",
         "keycloak_db_name": "keycloak",
         "keycloak_db_user": "keycloak",
         "keycloak_config_target": "keycloak.conf",
