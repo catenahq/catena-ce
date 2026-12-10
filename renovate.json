@@ -23,9 +23,73 @@
       "packageNameTemplate": "containerd/containerd",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>[0-9.]+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Each default app's catena-templates tag <app>/<version>-<revision>: the app is the dependency name, and extractVersion keeps only that app's tags.",
+      "managerFilePatterns": ["/^ansible/playbooks/group_vars/all/main\\.yml$/"],
+      "matchStrings": ["tag: \"(?<depName>[a-z0-9-]+)/(?<currentValue>[^\"]+)\""],
+      "packageNameTemplate": "https://github.com/catenahq/catena-templates",
+      "datasourceTemplate": "git-tags",
+      "extractVersionTemplate": "^{{{depName}}}/(?<version>.+)$",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<build>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The sign-in server's Phase Two image, tag <kc-version>.<unix-build-time>. The build time is the fourth part of the version.",
+      "managerFilePatterns": ["/^ansible/reconcile/roles/keycloak/defaults/main\\.yml$/"],
+      "matchStrings": ["keycloak_image_tag: \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "keycloak-image",
+      "packageNameTemplate": "quay.io/phasetwo/phasetwo-keycloak",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The realm import tool's image, tag <cli-version>-<kc-version>. The Keycloak major.minor is the compatibility group, so a build for another Keycloak minor is never proposed here; the Keycloak update moves it across.",
+      "managerFilePatterns": ["/^ansible/reconcile/roles/keycloak/defaults/main\\.yml$/"],
+      "matchStrings": ["keycloak_config_cli_image_tag: \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "keycloak-config-cli",
+      "packageNameTemplate": "adorsys/keycloak-config-cli",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>\\d+\\.\\d+)\\.\\d+$"
+    },
+    {
+      "customType": "regex",
+      "description": "The sign-in proxy's alpine image.",
+      "managerFilePatterns": ["/^ansible/reconcile/roles/oauth2_proxy/defaults/main\\.yml$/"],
+      "matchStrings": ["oauth2_proxy_image_tag: \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "oauth2-proxy",
+      "packageNameTemplate": "quay.io/oauth2-proxy/oauth2-proxy",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-alpine$"
     }
   ],
   "packageRules": [
+    {
+      "description": "The catalog's own tags have passed the catalog's CI before they exist, so a default app's pin follows at once.",
+      "matchDatasources": ["git-tags"],
+      "minimumReleaseAge": "0 days"
+    },
+    {
+      "description": "The sign-in server and its proxy move without a wait; a major is its own pull request.",
+      "matchDepNames": ["keycloak-image", "oauth2-proxy"],
+      "minimumReleaseAge": "0 days"
+    },
+    {
+      "description": "The extension's pom and the realm import tool's tag move with the Keycloak image: the script reads the new tag from the role's defaults, takes the magic-link version from the Phase Two build's own pom and keeps the realm import tool at or under the new Keycloak major.minor. A branch whose task failed must not merge on its own, so this pin never automerges.",
+      "matchDepNames": ["keycloak-image"],
+      "automerge": false,
+      "postUpgradeTasks": {
+        "commands": ["python3 ansible/scripts/keycloak_companions.py"],
+        "fileFilters": [
+          "ansible/reconcile/roles/keycloak/defaults/main.yml",
+          "ansible/reconcile/roles/keycloak/provider/pom.xml"
+        ],
+        "executionMode": "update",
+        "installTools": { "python": {} }
+      }
+    },
     {
       "description": "The engine pins move every host that converges, so they wait 14 days after a release, and the release bench proves the new engine.",
       "matchDepNames": ["docker-engine", "containerd"],
@@ -38,9 +102,9 @@
       "enabled": false
     },
     {
-      "description": "The Keycloak extension's pom follows the Keycloak image pin, which moves with the image, never on its own.",
+      "description": "The Keycloak extension's pom follows the Keycloak image pin: the Keycloak and magic-link versions are set by ansible/scripts/keycloak_companions.py with the image, never on their own.",
       "matchDatasources": ["maven"],
-      "matchPackageNames": ["org.keycloak:**"],
+      "matchPackageNames": ["org.keycloak:**", "io.phasetwo.keycloak:keycloak-magic-link"],
       "enabled": false
     }
   ]

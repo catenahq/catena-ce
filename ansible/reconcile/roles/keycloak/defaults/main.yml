@@ -76,8 +76,9 @@ keycloak_health_path: "/health/ready"
 # drift). Track upstream:
 #   https://hub.docker.com/r/adorsys/keycloak-config-cli/tags
 # Tag form: `<cli-version>-<kc-version>`, immutable (the `latest-<kc>`
-# form is re-pushed on every cli release). The update engine moves it
-# together with Keycloak and caps it at Keycloak's major.minor. It trails
+# form is re-pushed on every cli release). The update engine, and Renovate's
+# Keycloak pull request (scripts/keycloak_companions.py), move it
+# together with Keycloak and cap it at Keycloak's major.minor. It trails
 # Keycloak by as many minors as adorsys has no build for: the realm-import
 # REST surface is stable across minors, and ce_install runs config-cli
 # during bootstrap, so a bench run proves each pairing.

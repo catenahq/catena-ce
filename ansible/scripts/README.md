@@ -7,7 +7,9 @@ helpers are imported, scripts are installed. Each file opens with a
 comment that says what it does.
 
 A file in this directory is part of the deployed system, so changing one
-changes what a server does on its next converge.
+changes what a server does on its next converge. The exception is
+`keycloak_companions.py`: Renovate runs it on its own runner after a Keycloak
+image update, and no role installs it.
 
 The route + SSO reconciler and the public-port reconciler ship in the
 catena-admin payload (`payload/lanes/` and `payload/lib/`): what a
