@@ -815,3 +815,5 @@ checks the bench, a mock or a third-party tool instead of the product.
 | `bench:fi_b4_locked_pack_rotation` | na | Checks object lock on the bench's storage server |
 | `bench:worm_object_lock_expiry_edge` | na | Checks object lock expiry on the bench's storage server |
 | `bench:fi_d7_restic_corrupt_pack` | na | Checks restic's own data check |
+| `bench:panel_screenshots` | na | Takes the Community panel pictures the website and the documentation show |
+| `bench:panel_screenshots_ee` | na | Takes the Business panel pictures the website and the documentation show |
