@@ -21,7 +21,7 @@
     export KC_CLI_CLIENT_SECRET
     ct=$(/usr/local/bin/catena-container {{ keycloak_compose_name | quote }} {{ keycloak_server_service | quote }}) || exit $?
     [ -n "$ct" ] || { echo "no running keycloak container right now" >&2; exit 1; }
-    docker exec -e KC_CLI_CLIENT_SECRET "$ct" /opt/keycloak/bin/kcadm.sh config credentials \
+    docker exec -e KC_CLI_CLIENT_SECRET -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} "$ct" /opt/keycloak/bin/kcadm.sh config credentials \
       --server "http://localhost:{{ keycloak_internal_port }}" \
       --realm master \
       --client {{ keycloak_automation_client_id | quote }} \

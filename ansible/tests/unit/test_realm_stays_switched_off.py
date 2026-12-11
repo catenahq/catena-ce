@@ -50,6 +50,8 @@ FAKE_DOCKER = textwrap.dedent('''\
     import json, os, sys
     state = json.load(open(os.environ["FAKE_KC_STATE"]))
     args = sys.argv[1:]
+    for i in reversed([i for i, a in enumerate(args) if a.startswith("KC_OPTS=")]):
+        del args[i - 1:i + 1]
     assert args[:3] == ["exec", "keycloak_server.1.abc", "/opt/keycloak/bin/kcadm.sh"], args
     kc = args[3:]
     if kc[:2] == ["get", "realms"]:
@@ -167,7 +169,8 @@ def _list(tmp_path: Path, realms=("master", "vps"), down=False):
     docker.chmod(docker.stat().st_mode | stat.S_IEXEC)
     state = tmp_path / "state.json"
     state.write_text(json.dumps({"realms": list(realms), "down": down}))
-    templar = Templar(loader=DataLoader(), variables={"_kc_master_login": {"stdout": CT}})
+    templar = Templar(loader=DataLoader(), variables={"_kc_master_login": {"stdout": CT},
+                                                             "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1"})
     argv = [templar.template(trust_as_template(a)) for a in task["ansible.builtin.command"]["argv"]]
     return subprocess.run(
         [str(docker), *argv[1:]], text=True, capture_output=True,

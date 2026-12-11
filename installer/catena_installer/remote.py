@@ -45,12 +45,12 @@ class Unreachable(RemoteError):
     """Nothing answers SSH at the address."""
 
 
-class Overrun(RemoteError):
-    """A command is still running after the time bound it has."""
-
-
-class Silent(Overrun):
+class Silent(RemoteError):
     """A running command printed nothing for longer than its silence bound."""
+
+
+class Lost(RemoteError):
+    """The connection dropped while a command was running."""
 
 
 class AuthRefused(RemoteError):
@@ -185,21 +185,22 @@ class Session:
         self.transport, self.user, self.host = transport, user, host
 
     def run(self, command: str, on_line: Callable[[str], None],
-            bound: float | None = None, silence: float | None = None) -> int:
+            silence: float | None = None) -> int:
         """Run `command` through the login shell, passing each line it prints
         (stdout and stderr together) to `on_line`; return its exit status.
-        A command still running `bound` seconds after it started, however
-        slowly its output drains, is abandoned with Overrun; one that prints
-        nothing for `silence` seconds, with Silent."""
-        deadline = None if bound is None else time.monotonic() + bound
+        A command that prints nothing for `silence` seconds is abandoned with
+        Silent; a connection that drops under it raises Lost."""
         heard = time.monotonic()
-        chan = self.transport.open_session()
-        chan.set_combine_stderr(True)
-        chan.settimeout(POLL)
-        chan.exec_command(command)
+        try:
+            chan = self.transport.open_session()
+            chan.set_combine_stderr(True)
+            chan.settimeout(POLL)
+            chan.exec_command(command)
+        except (paramiko.SSHException, EOFError, OSError) as exc:
+            raise Lost(f"the connection to {self.host} was lost before a "
+                       f"command could start: {exc}") from exc
         pending = b""
         while True:
-            self._require_in_time(chan, deadline)
             if silence is not None and time.monotonic() - heard > silence:
                 chan.close()
                 raise Silent("the command printed nothing within its silence bound")
@@ -208,6 +209,9 @@ class Session:
             except socket.timeout:
                 self._require_alive()
                 continue
+            except (paramiko.SSHException, EOFError, OSError) as exc:
+                raise Lost(f"the connection to {self.host} was lost while a "
+                           f"command was running: {exc}") from exc
             if not data:
                 break
             heard = time.monotonic()
@@ -219,22 +223,15 @@ class Session:
             on_line(pending.decode("utf-8", "replace").rstrip("\r"))
         while not chan.exit_status_ready():
             self._require_alive()
-            self._require_in_time(chan, deadline)
             time.sleep(POLL)
         return chan.recv_exit_status()
-
-    @staticmethod
-    def _require_in_time(chan, deadline: float | None) -> None:
-        if deadline is not None and time.monotonic() > deadline:
-            chan.close()
-            raise Overrun("the command ran past its time bound")
 
     def _require_alive(self) -> None:
         """A silent channel is only waited on while the connection lives; the
         keepalive closes a connection the network has stopped carrying."""
         if not self.transport.is_active():
-            raise RemoteError(f"the connection to {self.host} was lost while a "
-                              "command was running")
+            raise Lost(f"the connection to {self.host} was lost while a "
+                       "command was running")
 
     def output(self, command: str) -> tuple[int, str]:
         lines: list[str] = []

@@ -21,7 +21,10 @@ Provision Keycloak as the stack's IdP (Phase Two distribution).
    out of an image.
 3. Bootstrap the `vps` realm (`realm_bootstrap.yml`) with
    keycloak-config-cli:
-   - Every import and kcadm session signs in to the master realm as the
+    - Every kcadm process starts with the JVM options in
+      `keycloak_kcadm_jvm_opts`, passed as `KC_OPTS`, so the JVM start each
+      call pays stays short beside the running server.
+    - Every import and kcadm session signs in to the master realm as the
      automation client, `catena-automation` (`_master_login.yml`), a service
      account holding the master realm's admin role, with the secret
      `keycloak_automation_client_secret`. While that
@@ -120,6 +123,20 @@ Provision Keycloak as the stack's IdP (Phase Two distribution).
    once (`migrate_groups.yml`).
 5. Export the live realm to backup-staging on every converge
    (`realm_export.yml`).
+
+## Throwaway Keycloak for CI
+
+`render_throwaway_realm.py` renders a Keycloak and its realm for a CI runner
+that has no Catena server, from this role's own templates, defaults and
+filters, so the runner's realm is the one a server gets: the seed of
+`realm-vps.yaml.j2`, the dashboard-sync client, the tier roles with their
+groups and the default client scopes that `realm_bootstrap.yml` adds after its
+import (read from its tasks), the role's compose file with its swarm secret and
+config as files of the output directory, and the `IMPORT_*` settings of
+`tasks/_config_cli_import.yml` for keycloak-config-cli. The script's docstring
+holds its arguments, its output files and its exit codes. It needs `jinja2` and
+`PyYAML`, which the ansible-core of `/opt/catena/ansible` has and a host's
+system python lacks.
 
 ## Sign-in flow versions
 

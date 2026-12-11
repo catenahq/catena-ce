@@ -40,6 +40,8 @@ FAKE_DOCKER = textwrap.dedent('''\
     path = os.environ["FAKE_KC_STATE"]
     state = json.load(open(path))
     args = sys.argv[1:]
+    for i in reversed([i for i, a in enumerate(args) if a.startswith("KC_OPTS=")]):
+        del args[i - 1:i + 1]
     assert args[:3] == ["exec", "keycloak_server.1.abc", "/opt/keycloak/bin/kcadm.sh"], args
     kc = args[3:]
     state["calls"].append(kc)
@@ -136,6 +138,7 @@ def _run(tmp_path: Path, master: dict, enforce: str = "false", fail: dict | None
     state.write_text(json.dumps({"master": master, "calls": [], "fail": fail or {}}))
     variables = {"_keycloak_realm_server_ct": {"stdout": CT}, "admin_email": ADMIN,
                  "keycloak_enforce_mfa": enforce,
+                 "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1",
                  "keycloak_master_admins_path": str(tmp_path / "admins.json")}
     script = Templar(loader=DataLoader(), variables=variables).template(
         trust_as_template(task["ansible.builtin.shell"]))

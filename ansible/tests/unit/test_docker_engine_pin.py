@@ -95,13 +95,13 @@ def test_the_held_list_is_the_engine_trio_and_uninstall_releases_it():
 
 def test_renovate_proposes_the_pins_after_fourteen_days():
     cfg = json.loads((ANSIBLE.parent / "renovate.json").read_text())
-    tracked = {m["depNameTemplate"]: m for m in cfg["customManagers"]}
+    tracked = {m["depNameTemplate"]: m for m in cfg["customManagers"] if "depNameTemplate" in m}
     assert "docker_version" in tracked["docker-engine"]["matchStrings"][0]
     assert "docker_containerd_version" in tracked["containerd"]["matchStrings"][0]
     rules = cfg["packageRules"]
-    age = next(r for r in rules if "minimumReleaseAge" in r)
+    age = next(r for r in rules if "minimumReleaseAge" in r and "docker-engine" in r.get("matchDepNames", []))
     assert set(age["matchDepNames"]) == {"docker-engine", "containerd"}
     assert age["minimumReleaseAge"] == "14 days" and "automerge" not in age
-    held_back = next(r for r in rules if r.get("enabled") is False)
+    held_back = next(r for r in rules if r.get("enabled") is False and "containerd" in r.get("matchDepNames", []))
     assert held_back["matchDepNames"] == ["containerd"]
     assert set(held_back["matchUpdateTypes"]) == {"minor", "major"}

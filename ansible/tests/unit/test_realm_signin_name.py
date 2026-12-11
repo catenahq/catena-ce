@@ -174,6 +174,7 @@ def _follow(realm: dict, name: str) -> tuple[list, bool]:
     task = _tasks()[_index(_tasks(), FOLLOW)]
     variables = {
         "_keycloak_realm_server_ct": {"stdout": CT}, "keycloak_realm": "vps",
+        "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1",
         "_keycloak_realm_rep": {"stdout": json.dumps(realm)},
         "keycloak_realm_display_name": name, "keycloak_realm_display_name_attribute": ATTR,
     }
@@ -189,9 +190,10 @@ def _follow(realm: dict, name: str) -> tuple[list, bool]:
 def test_the_step_updates_the_realm_it_read():
     argv, run = _follow(_catenas(OLD, record=OLD), NEW)
     assert run is True
-    assert argv[:6] == ["docker", "exec", CT, "/opt/keycloak/bin/kcadm.sh", "update", "realms/vps"]
+    assert argv[:8] == ["docker", "exec", "-e", "KC_OPTS=-XX:TieredStopAtLevel=1", CT,
+                        "/opt/keycloak/bin/kcadm.sh", "update", "realms/vps"]
     assert "-n" not in argv and "-f" not in argv, "kcadm merges only without a body"
-    assert _written(argv[6:]) == _moved_to(NEW)
+    assert _written(argv[8:]) == _moved_to(NEW)
 
 
 def test_the_step_does_not_run_on_a_name_a_person_gave():
@@ -202,7 +204,7 @@ def test_the_step_does_not_run_on_a_name_a_person_gave():
 def test_the_realm_is_read_whole_after_the_import_and_before_the_flow_ids():
     tasks = _tasks()
     argv = tasks[_index(tasks, READ)]["ansible.builtin.command"]["argv"]
-    assert argv[3:] == ["/opt/keycloak/bin/kcadm.sh", "get", "realms/{{ keycloak_realm }}"], \
+    assert argv[5:] == ["/opt/keycloak/bin/kcadm.sh", "get", "realms/{{ keycloak_realm }}"], \
         "--fields prints the attributes map with its values dropped"
     order = [_index(tasks, f) for f in ("import the realm config", "kcadm login to master",
                                         READ, FOLLOW, "read the sign-in flow ids")]

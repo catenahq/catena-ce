@@ -80,11 +80,13 @@ class Run:
         return self.path / STATE_FILENAME
 
     def answer(self, key: str, value: str, *, secret: bool) -> None:
-        """Record one answer, on the side of the line the REGISTRY puts it on."""
+        """Record one answer, on the side of the line the REGISTRY puts it on.
+        An answer loses the spaces around it, as the console's prompt drops
+        them: a pasted address keeps none. A credential is kept as typed."""
         if secret or key in self.secret_keys:
             self.secrets[key] = value
         else:
-            self.answers[key] = value
+            self.answers[key] = value.strip()
 
     def value(self, key: str) -> str:
         """What is currently answered for a key, from whichever half holds it."""

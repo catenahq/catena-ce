@@ -73,13 +73,15 @@ done
 
 # fd 3 is the session's own stdout. tee -p keeps writing the log after the
 # session is gone, so every step runs to its end; the newest ten logs of the
-# leg are kept.
+# leg are kept. The log's first line names it, and the leg's exit status is
+# written beside it (LOG.rc) once the log holds every line: an installer whose
+# connection dropped follows the log to that status (follow_leg.py).
 logs=/var/lib/catena/install/logs
 install -d -m 0700 "$logs"
 log="$logs/$leg-$(date -u +%Y%m%dT%H%M%SZ).log"
 install -m 0600 /dev/null "$log"
 mapfile -t old_logs < <(ls -1r "$logs/$leg"-*.log | tail -n +11)
-[ "${#old_logs[@]}" -eq 0 ] || rm -f "${old_logs[@]}"
+[ "${#old_logs[@]}" -eq 0 ] || rm -f "${old_logs[@]}" "${old_logs[@]/%/.rc}"
 exec 3>&1
 trap '' PIPE
 tee_pid=""
@@ -93,11 +95,12 @@ await_tee() {
     kill "$watchdog" 2>/dev/null || true
 }
 start_log
+say "logging to $log"
 
 # The inputs arrive in the login account's upload directory. They are copied
 # here and the originals removed at once: the adopt file can hold a password.
 work="$(mktemp -d /var/lib/catena/install/run.XXXXXX)"
-trap 'rc=$?; rm -rf "$work"; exec >&- 2>&-; await_tee; exit "$rc"' EXIT
+trap 'rc=$?; rm -rf "$work"; exec >&- 2>&-; await_tee; echo "$rc" > "$log.rc"; exit "$rc"' EXIT
 install -m 0600 "$ops_key" "$work/ops.pub"
 install -m 0600 "$env_file" "$work/env"
 extra=(-e "@$work/vars.json")

@@ -459,7 +459,7 @@
 # The binary itself decides what a host may schedule: it verifies the licence
 # offline and runs only the lanes the edition covers. A host without a paid
 # edition gets the backup at most once a week and the vulnerability watch at
-# most once a day; a faster stored schedule runs at the lane's default time.
+# most once an hour; a faster stored schedule runs at the lane's default time.
 #
 # Idempotent: it skips identical writes, so a converge with nothing to change
 # touches no file and reports unchanged.
