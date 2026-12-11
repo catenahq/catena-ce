@@ -480,6 +480,8 @@ FAKE_DOCKER = textwrap.dedent('''\
     path = os.environ["FAKE_KC_STATE"]
     state = json.load(open(path))
     args = sys.argv[1:]
+    for i in reversed([i for i, a in enumerate(args) if a.startswith("KC_OPTS=")]):
+        del args[i - 1:i + 1]
     assert args[:3] == ["exec", "keycloak_server.1.abc", "/opt/keycloak/bin/kcadm.sh"], args
     kc = args[3:]
     state["calls"].append(kc)
@@ -525,7 +527,7 @@ def _run(tmp_path: Path, task: dict, state_in: dict, variables: dict):
     state = tmp_path / "state.json"
     state.write_text(json.dumps({"calls": [], "executions": {}, "flows": [], "records": {}, "realm": {},
                                  "clients": [], "providers": [], "refuse": [], **state_in}))
-    script = Templar(loader=DataLoader(), variables={"keycloak_realm": "vps", **variables}).template(
+    script = Templar(loader=DataLoader(), variables={"keycloak_realm": "vps", "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1", **variables}).template(
         trust_as_template(task["ansible.builtin.shell"]))
     proc = subprocess.run(["bash", "-c", script], text=True, capture_output=True,
                           env={"PATH": f"{bindir}:/usr/bin:/bin", "FAKE_KC_STATE": str(state)})

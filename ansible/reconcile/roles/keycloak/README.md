@@ -21,7 +21,10 @@ Provision Keycloak as the stack's IdP (Phase Two distribution).
    out of an image.
 3. Bootstrap the `vps` realm (`realm_bootstrap.yml`) with
    keycloak-config-cli:
-   - Every import and kcadm session signs in to the master realm as the
+    - Every kcadm process starts with the JVM options in
+      `keycloak_kcadm_jvm_opts`, passed as `KC_OPTS`, so the JVM start each
+      call pays stays short beside the running server.
+    - Every import and kcadm session signs in to the master realm as the
      automation client, `catena-automation` (`_master_login.yml`), a service
      account holding the master realm's admin role, with the secret
      `keycloak_automation_client_secret`. While that

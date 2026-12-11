@@ -100,6 +100,8 @@
     argv:
       - docker
       - exec
+      - -e
+      - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
       - "{{ _kc_master_login.stdout }}"
       - /opt/keycloak/bin/kcadm.sh
       - get
@@ -156,6 +158,8 @@
     argv:
       - docker
       - exec
+      - -e
+      - "KC_OPTS={{ keycloak_kcadm_jvm_opts }}"
       - "{{ _kc_master_login.stdout }}"
       - /opt/keycloak/bin/kcadm.sh
       - get

@@ -161,7 +161,8 @@ def _index(tasks, fragment) -> int:
 
 def _variables(**extra) -> dict:
     return {"keycloak_smtp_server": WANTED, "keycloak_realm_mail_attribute": ATTR,
-            "keycloak_realm": "vps", "_keycloak_realm_server_ct": {"stdout": CT}, **extra}
+            "keycloak_realm": "vps", "_keycloak_realm_server_ct": {"stdout": CT},
+            "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1", **extra}
 
 
 def _decision(realm: dict | None) -> bool:
@@ -188,16 +189,17 @@ def test_the_record_step_updates_the_realm_it_read():
     templar = Templar(loader=DataLoader(), variables=variables)
     argv = templar.template(trust_as_template(task["ansible.builtin.command"]["argv"]))
     assert templar.template(trust_as_template("{{ " + task["when"] + " }}")) is True
-    assert argv[:6] == ["docker", "exec", CT, "/opt/keycloak/bin/kcadm.sh", "update", "realms/vps"]
+    assert argv[:8] == ["docker", "exec", "-e", "KC_OPTS=-XX:TieredStopAtLevel=1", CT,
+                        "/opt/keycloak/bin/kcadm.sh", "update", "realms/vps"]
     assert "-n" not in argv and "-f" not in argv, "kcadm merges only without a body"
-    assert _written(argv[6:]) == {f"attributes.{ATTR}": _print(WANTED)}
+    assert _written(argv[8:]) == {f"attributes.{ATTR}": _print(WANTED)}
 
 
 def test_the_realm_is_read_before_either_render_and_the_record_follows_the_import():
     tasks = _tasks()
     read = tasks[_index(tasks, "read the mail settings before the imports")]
     argv = read["ansible.builtin.command"]["argv"]
-    assert argv[3:] == ["/opt/keycloak/bin/kcadm.sh", "get", "realms/{{ keycloak_realm }}"], \
+    assert argv[5:] == ["/opt/keycloak/bin/kcadm.sh", "get", "realms/{{ keycloak_realm }}"], \
         "--fields prints the attributes and smtpServer maps with their values dropped"
     assert read["when"] == "keycloak_realm in _kc_realms.stdout_lines"
     order = [_index(tasks, f) for f in (

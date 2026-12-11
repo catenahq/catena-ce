@@ -54,6 +54,8 @@ FAKE_DOCKER = textwrap.dedent('''\
     path = os.environ["FAKE_KC_STATE"]
     state = json.load(open(path))
     args = sys.argv[1:]
+    for i in reversed([i for i, a in enumerate(args) if a.startswith("KC_OPTS=")]):
+        del args[i - 1:i + 1]
     assert args[:3] == ["exec", "keycloak_server.1.abc", "/opt/keycloak/bin/kcadm.sh"], args
     kc = args[3:]
     state["calls"].append(kc)
@@ -137,7 +139,7 @@ def _task(fragment: str) -> dict:
 
 def _variables(task: dict, **extra) -> dict:
     return {"_keycloak_realm_server_ct": {"stdout": CT}, "keycloak_realm": "vps",
-            "admin_email": ADMIN, **(task.get("vars") or {}), **extra}
+            "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1", "admin_email": ADMIN, **(task.get("vars") or {}), **extra}
 
 
 def _changed(task: dict, stdout: str) -> bool:
