@@ -33,7 +33,7 @@ case "${1:-}" in
     # available offline, and the clean plugin is not among them. The files the
     # build leaves are handed back to the caller.
     # renovate: datasource=docker depName=maven
-    MAVEN_IMAGE=maven:3.10.0-eclipse-temurin-21@sha256:9673eef9ed503146591667ffb92eaaa22f1b8899ed60d9df0df4da3f3a1214a6
+    MAVEN_IMAGE=maven:3.10.2-eclipse-temurin-21@sha256:cb4a3b073836d89b4d9d5589abac7d3d4bf1fc68fb748a8aae5c5b31ae877f9c
     docker run --rm \
       --volume "$PWD/ansible/reconcile/roles/keycloak/provider:/provider" \
       --workdir /provider \
