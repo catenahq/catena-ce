@@ -1,5 +1,5 @@
 """reconcile/roles/host_maintenance enables the payload's licence-check,
-error-report, app-verify and pinned-report timers, and its backup-mode release,
+origin-check, error-report, app-verify and pinned-report timers, and its backup-mode release,
 app mount hold and update resume boot units.
 
 catena-license, catena-error-report, catena-apps, the update engine and their units ship in the
@@ -27,6 +27,7 @@ UNIT_TASKS = ROLE / "tasks" / "_payload_unit.yml"
 # next boot.
 UNITS = {
     "license_refresh_systemd_unit_name": ("catena-license-refresh", "timer"),
+    "origin_check_systemd_unit_name": ("catena-origin-check", "timer"),
     "error_report_systemd_unit_name": ("catena-error-report", "timer"),
     "app_verify_systemd_unit_name": ("catena-app-verify", "timer"),
     "pinned_report_systemd_unit_name": ("catena-pinned-report", "timer"),
@@ -98,6 +99,18 @@ def test_the_unit_is_enabled_only_once_it_is_on_the_host():
     assert unit["state"] == "{{ 'started' if _payload_unit.start else omit }}"
     assert _when(task) == ["not ansible_check_mode",
                            "catena_payload_missing | length == 0"]
+
+
+def test_validate_asks_for_the_origin_check_timer_enabled_and_active():
+    tasks = yaml.safe_load((ROLE / "tasks" / "validate.yml").read_text())
+    (state,) = [t for t in tasks if "ansible.builtin.command" in t
+                and "origin_check_systemd_unit_name" in str(t["ansible.builtin.command"])]
+    assert state["loop"] == ["is-enabled", "is-active"]
+    assert _when(state) == ["catena_payload_expected | bool"]
+    (check,) = [t for t in tasks if "ansible.builtin.assert" in t
+                and "origin_check_systemd_unit_name" in t["ansible.builtin.assert"]["fail_msg"]]
+    assert [c.split("'")[1] for c in check["ansible.builtin.assert"]["that"]] == ["enabled", "active"]
+    assert _when(check) == ["catena_payload_expected | bool"]
 
 
 def test_the_unit_tasks_read_their_own_include():

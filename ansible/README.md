@@ -72,7 +72,7 @@ another catena-ce tree (`helpers/tree_hash.py`).
 
 Every scheduled lane ships DISABLED, and `catena-schedule` enables one only
 when the host's edition covers the lane. Two lanes are open to every host: the
-backup, at most once a week, and the vulnerability watch, at most once a day.
+backup, at most once a week, and the vulnerability watch, at most once an hour.
 The watch is on from the start on a host that never saved its schedules; the
 backup stays off until the admin turns it on. Every other lane, and a backup
 more often than weekly, needs Catena Pro; the offsite copy needs Business.

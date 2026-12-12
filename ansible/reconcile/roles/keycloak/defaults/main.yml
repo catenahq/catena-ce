@@ -52,6 +52,8 @@ keycloak_providers_jar_max_bytes: 512000
 keycloak_management_port: 9000
 
 # --- DB (inside catena-postgres) ---
+# The address on catena-network that Keycloak reaches the database at.
+keycloak_db_host: "catena-postgres"
 keycloak_db_name: "keycloak"
 keycloak_db_user: "keycloak"
 
@@ -76,8 +78,9 @@ keycloak_health_path: "/health/ready"
 # drift). Track upstream:
 #   https://hub.docker.com/r/adorsys/keycloak-config-cli/tags
 # Tag form: `<cli-version>-<kc-version>`, immutable (the `latest-<kc>`
-# form is re-pushed on every cli release). The update engine moves it
-# together with Keycloak and caps it at Keycloak's major.minor. It trails
+# form is re-pushed on every cli release). The update engine, and Renovate's
+# Keycloak pull request (scripts/keycloak_companions.py), move it
+# together with Keycloak and cap it at Keycloak's major.minor. It trails
 # Keycloak by as many minors as adorsys has no build for: the realm-import
 # REST surface is stable across minors, and ce_install runs config-cli
 # during bootstrap, so a bench run proves each pairing.
@@ -191,6 +194,11 @@ keycloak_automation_client_id: "catena-automation"
 # master realm's 60 s by default) and must outlast the kcadm steps between two
 # sign-ins on a slow host.
 keycloak_automation_token_lifespan_s: 1800
+# JVM options of every kcadm process, passed as KC_OPTS (the variable
+# kcadm.sh puts on its java command line). Each kcadm call starts a JVM beside
+# the running server; the C1 compiler alone and the serial collector make that
+# start cheap on a busy host.
+keycloak_kcadm_jvm_opts: "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC"
 
 # The catena-admin panel's realm service account (users + groups). The panel
 # reads the id from its own env default, so this is the converge's copy of a

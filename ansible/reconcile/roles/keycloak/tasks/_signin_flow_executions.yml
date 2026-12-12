@@ -13,7 +13,7 @@
 - name: "Keycloak realm: read the executions of the sign-in flows"
   ansible.builtin.shell: |
     set -euo pipefail
-    kc() { docker exec {{ kc_flow_container | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
+    kc() { docker exec -e KC_OPTS={{ keycloak_kcadm_jvm_opts | quote }} {{ kc_flow_container | quote }} /opt/keycloak/bin/kcadm.sh "$@"; }
     realm={{ keycloak_realm | quote }}
     flows=$(kc get authentication/flows -r "$realm" --fields id,alias)
     for alias in {{ kc_flow_aliases | map('quote') | join(' ') }}; do

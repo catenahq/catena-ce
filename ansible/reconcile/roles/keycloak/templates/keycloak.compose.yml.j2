@@ -67,7 +67,7 @@ services:
       KC_CONFIG_FILE: "/run/secrets/{{ keycloak_config_target }}"
       # --- DB ---
       KC_DB: postgres
-      KC_DB_URL: "jdbc:postgresql://catena-postgres:5432/{{ keycloak_db_name }}"
+      KC_DB_URL: "jdbc:postgresql://{{ keycloak_db_host }}:5432/{{ keycloak_db_name }}"
       KC_DB_USERNAME: "{{ keycloak_db_user }}"
       # --- HTTP / proxy ---
       KC_HTTP_ENABLED: "{{ keycloak_http_enabled | string | lower }}"

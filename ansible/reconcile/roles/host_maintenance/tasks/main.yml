@@ -6,9 +6,9 @@
 # journal's storage, the NTP servers, the host mail agent kept off port 25, the
 # time zone and locale set in catena-admin > Server settings > Time and language, the reboot-required
 # probe (which reports to the alert hub), the alert hub, the licence check, the
-# error reports and the application verify. The probe's script
+# origin check, the error reports and the application verify. The probe's script
 # (catena-reboot-check), the alert hub (catena-alert), the licence check's
-# binary (catena-license), the error reporter (catena-error-report), the verify
+# binary (catena-license), the origin check (catena-origin-check), the error reporter (catena-error-report), the verify
 # (catena-apps) and their units ship in the catena-admin payload, installed by
 # reconcile/roles/payload earlier in the play.
 
@@ -357,6 +357,8 @@
 #     alert intake;
 #   - the licence check (`catena-license refresh`, hourly) is the one call this
 #     host makes to Polar about its key, and with no key it asks nothing;
+#   - the origin check (`catena-origin-check`, hourly after a random delay of up
+#     to an hour) runs on every edition;
 #   - the error reports (`catena-error-report run`, every five minutes) run
 #     only while the licence is active and send nothing until the administrator
 #     switches them on in the panel;
@@ -387,6 +389,10 @@
     - unit: "{{ license_refresh_systemd_unit_name }}.timer"
       what: "licence-check timer"
       without: "this host would never check its licence key with Polar"
+      start: true
+    - unit: "{{ origin_check_systemd_unit_name }}.timer"
+      what: "origin-check timer"
+      without: "this host would never run its hourly origin check"
       start: true
     - unit: "{{ error_report_systemd_unit_name }}.timer"
       what: "error-report timer"
