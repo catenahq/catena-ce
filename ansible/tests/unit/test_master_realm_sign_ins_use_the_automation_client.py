@@ -39,6 +39,7 @@ from ansible.plugins.loader import add_all_plugin_dirs
 from ansible.template import Templar, trust_as_template
 
 from ansible_tree import ANSIBLE, PLAYBOOKS, ROLE_ROOTS, command_text, walk_tasks
+from test_kcadm_starts_with_the_jvm_options import JVM_OPTS
 
 ROLE = ANSIBLE / "reconcile" / "roles" / "keycloak"
 TASKS = ROLE / "tasks"
@@ -157,6 +158,8 @@ FAKE_DOCKER = textwrap.dedent('''\
         elif args[i] == "-i":
             stdin = sys.stdin.read()
             i += 1
+        else:
+            done(f"unexpected docker exec option {args[i]}")
     assert args[i] == "keycloak_server.1.abc", args
     if args[i + 1] == "bash":
         assert args[i + 2] == "-c" and "9000" in args[i + 3] and "/health/ready" in args[i + 3], args
@@ -241,7 +244,7 @@ def _script(task: dict, **extra) -> str:
         "keycloak_health_path": "/health/ready", "keycloak_automation_client_id": CLIENT,
         "admin_email": ADMIN, "_kc_recorded_admin_email": "",
         "keycloak_automation_token_lifespan_s": LIFESPAN,
-        "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1", **extra,
+        "keycloak_kcadm_jvm_opts": JVM_OPTS, **extra,
     }
     script = _template(task["ansible.builtin.shell"], variables)
     return script.replace("/usr/local/bin/catena-container",

@@ -5,6 +5,10 @@ kcadm is a JVM started beside the running server for each call; the options
 java command line) make that start cheap on a busy host. A call site that
 leaves them out pays the full start.
 
+The keycloak realm tests give their stand-in docker JVM_OPTS, the role's own
+value: it holds more than one option, so a shell call site that splits it
+hands the stand-in a stray argument where the container name belongs.
+
 Run: uv run pytest tests/unit/test_kcadm_starts_with_the_jvm_options.py
 """
 from __future__ import annotations
@@ -15,6 +19,7 @@ import yaml
 
 ROLE = Path(__file__).resolve().parents[2] / "reconcile" / "roles" / "keycloak"
 KCADM = "/opt/keycloak/bin/kcadm.sh"
+JVM_OPTS = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())["keycloak_kcadm_jvm_opts"]
 
 
 def test_every_kcadm_call_passes_the_jvm_options():
@@ -29,7 +34,6 @@ def test_every_kcadm_call_passes_the_jvm_options():
 
 
 def test_the_options_are_held_once_in_the_role_defaults():
-    defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
-    assert defaults["keycloak_kcadm_jvm_opts"].strip()
+    assert JVM_OPTS.strip()
     for path in (ROLE / "tasks").glob("*.yml"):
         assert "-XX:" not in path.read_text(), path.name

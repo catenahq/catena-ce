@@ -25,6 +25,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import add_all_plugin_dirs
 from ansible.template import Templar, trust_as_template
 
+from test_kcadm_starts_with_the_jvm_options import JVM_OPTS
 from test_realm_bootstrap_settles import DEFAULTS, _render
 
 ANSIBLE = Path(__file__).resolve().parents[2]
@@ -174,7 +175,7 @@ def _follow(realm: dict, name: str) -> tuple[list, bool]:
     task = _tasks()[_index(_tasks(), FOLLOW)]
     variables = {
         "_keycloak_realm_server_ct": {"stdout": CT}, "keycloak_realm": "vps",
-        "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1",
+        "keycloak_kcadm_jvm_opts": JVM_OPTS,
         "_keycloak_realm_rep": {"stdout": json.dumps(realm)},
         "keycloak_realm_display_name": name, "keycloak_realm_display_name_attribute": ATTR,
     }
@@ -190,7 +191,7 @@ def _follow(realm: dict, name: str) -> tuple[list, bool]:
 def test_the_step_updates_the_realm_it_read():
     argv, run = _follow(_catenas(OLD, record=OLD), NEW)
     assert run is True
-    assert argv[:8] == ["docker", "exec", "-e", "KC_OPTS=-XX:TieredStopAtLevel=1", CT,
+    assert argv[:8] == ["docker", "exec", "-e", "KC_OPTS=" + JVM_OPTS, CT,
                         "/opt/keycloak/bin/kcadm.sh", "update", "realms/vps"]
     assert "-n" not in argv and "-f" not in argv, "kcadm merges only without a body"
     assert _written(argv[8:]) == _moved_to(NEW)
