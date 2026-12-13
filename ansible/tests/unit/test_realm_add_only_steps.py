@@ -16,7 +16,8 @@ Catena needs:
     marker file keeping a role removed by hand removed.
 
 Each step's script runs here against a stand-in `docker` that answers the kcadm
-calls from a JSON state file and refuses any other call.
+calls from a JSON state file and refuses any other call, and any call whose
+KC_OPTS is not the role's JVM options as one argument.
 
 Run: uv run pytest tests/unit/test_realm_add_only_steps.py
 """
@@ -33,6 +34,7 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from test_kcadm_starts_with_the_jvm_options import JVM_OPTS
 from test_realm_bootstrap_settles import _render
 from test_realm_signin_flows import ADMITTED
 
@@ -54,6 +56,7 @@ FAKE_DOCKER = textwrap.dedent('''\
     path = os.environ["FAKE_KC_STATE"]
     state = json.load(open(path))
     args = sys.argv[1:]
+    assert [a for a in args if a.startswith("KC_OPTS=")] == ["KC_OPTS=" + os.environ["FAKE_KC_OPTS"]], args
     for i in reversed([i for i, a in enumerate(args) if a.startswith("KC_OPTS=")]):
         del args[i - 1:i + 1]
     assert args[:3] == ["exec", "keycloak_server.1.abc", "/opt/keycloak/bin/kcadm.sh"], args
@@ -139,7 +142,7 @@ def _task(fragment: str) -> dict:
 
 def _variables(task: dict, **extra) -> dict:
     return {"_keycloak_realm_server_ct": {"stdout": CT}, "keycloak_realm": "vps",
-            "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1", "admin_email": ADMIN, **(task.get("vars") or {}), **extra}
+            "keycloak_kcadm_jvm_opts": JVM_OPTS, "admin_email": ADMIN, **(task.get("vars") or {}), **extra}
 
 
 def _changed(task: dict, stdout: str) -> bool:
@@ -164,10 +167,15 @@ def _realm(groups=None, **state) -> dict:
     }
 
 
-def _run(tmp_path: Path, fragment: str, realm: dict, check=True, marker_exists=False):
+def _run(tmp_path: Path, fragment: str, realm: dict, check=True, marker_exists=False,
+         unquoted=False):
     """Runs one step once per loop item, as Ansible does; returns each run's
-    (exit code, stdout, stderr, changed) and the realm state after."""
+    (exit code, stdout, stderr, changed) and the realm state after. `unquoted`
+    drops the shell quoting of the JVM options."""
     task = _task(fragment)
+    if unquoted:
+        task["ansible.builtin.shell"] = task["ansible.builtin.shell"].replace(
+            "keycloak_kcadm_jvm_opts | quote", "keycloak_kcadm_jvm_opts")
     bindir = tmp_path / "bin"
     bindir.mkdir(exist_ok=True)
     docker = bindir / "docker"
@@ -188,7 +196,8 @@ def _run(tmp_path: Path, fragment: str, realm: dict, check=True, marker_exists=F
             trust_as_template(task["ansible.builtin.shell"]))
         proc = subprocess.run(
             ["bash", "-c", script], text=True, capture_output=True,
-            env={"PATH": f"{bindir}:/usr/bin:/bin", "FAKE_KC_STATE": str(state)})
+            env={"PATH": f"{bindir}:/usr/bin:/bin", "FAKE_KC_STATE": str(state),
+                 "FAKE_KC_OPTS": JVM_OPTS})
         if check:
             assert proc.returncode == 0, proc.stderr
         runs.append((proc.returncode, proc.stdout, proc.stderr, _changed(task, proc.stdout)))
@@ -304,6 +313,15 @@ def test_a_needed_scope_missing_from_the_realm_fails_the_step(tmp_path):
     [(code, _, err, _)], state = _run(tmp_path, SCOPE_STEP, realm, check=False)
     assert code != 0 and "client scope acr is missing" in err
     assert "update" not in _verbs(state)
+
+
+def test_jvm_options_split_into_two_arguments_fail_the_step(tmp_path):
+    if len(JVM_OPTS.split()) < 2:
+        pytest.skip("the role's JVM options are one word and cannot split")
+    realm = _realm(scopes=_scopes(*NEEDED_SCOPES), defaults=list(NEEDED_SCOPES))
+    [(code, _, err, _)], state = _run(tmp_path, SCOPE_STEP, realm, check=False, unquoted=True)
+    assert code != 0 and "AssertionError" in err
+    assert state["calls"] == []
 
 
 # --- the realm admin -------------------------------------------------------------

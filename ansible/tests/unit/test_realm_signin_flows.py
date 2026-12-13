@@ -46,6 +46,7 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from test_kcadm_starts_with_the_jvm_options import JVM_OPTS
 from test_realm_bootstrap_settles import BOOTSTRAP, ROLE, _render
 import keycloak_signin_flows as F
 
@@ -527,7 +528,7 @@ def _run(tmp_path: Path, task: dict, state_in: dict, variables: dict):
     state = tmp_path / "state.json"
     state.write_text(json.dumps({"calls": [], "executions": {}, "flows": [], "records": {}, "realm": {},
                                  "clients": [], "providers": [], "refuse": [], **state_in}))
-    script = Templar(loader=DataLoader(), variables={"keycloak_realm": "vps", "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1", **variables}).template(
+    script = Templar(loader=DataLoader(), variables={"keycloak_realm": "vps", "keycloak_kcadm_jvm_opts": JVM_OPTS, **variables}).template(
         trust_as_template(task["ansible.builtin.shell"]))
     proc = subprocess.run(["bash", "-c", script], text=True, capture_output=True,
                           env={"PATH": f"{bindir}:/usr/bin:/bin", "FAKE_KC_STATE": str(state)})

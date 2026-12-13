@@ -24,6 +24,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import add_all_plugin_dirs
 from ansible.template import Templar, trust_as_template
 
+from test_kcadm_starts_with_the_jvm_options import JVM_OPTS
 from test_realm_bootstrap_settles import DEFAULTS, _smtp_server
 
 ANSIBLE = Path(__file__).resolve().parents[2]
@@ -162,7 +163,7 @@ def _index(tasks, fragment) -> int:
 def _variables(**extra) -> dict:
     return {"keycloak_smtp_server": WANTED, "keycloak_realm_mail_attribute": ATTR,
             "keycloak_realm": "vps", "_keycloak_realm_server_ct": {"stdout": CT},
-            "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1", **extra}
+            "keycloak_kcadm_jvm_opts": JVM_OPTS, **extra}
 
 
 def _decision(realm: dict | None) -> bool:
@@ -189,7 +190,7 @@ def test_the_record_step_updates_the_realm_it_read():
     templar = Templar(loader=DataLoader(), variables=variables)
     argv = templar.template(trust_as_template(task["ansible.builtin.command"]["argv"]))
     assert templar.template(trust_as_template("{{ " + task["when"] + " }}")) is True
-    assert argv[:8] == ["docker", "exec", "-e", "KC_OPTS=-XX:TieredStopAtLevel=1", CT,
+    assert argv[:8] == ["docker", "exec", "-e", "KC_OPTS=" + JVM_OPTS, CT,
                         "/opt/keycloak/bin/kcadm.sh", "update", "realms/vps"]
     assert "-n" not in argv and "-f" not in argv, "kcadm merges only without a body"
     assert _written(argv[8:]) == {f"attributes.{ATTR}": _print(WANTED)}
