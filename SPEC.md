@@ -747,7 +747,7 @@ merges.
 | No env file is tracked in git, and `.gitignore` carries the rule that ignores env files | `checks:gates` |
 | This repository holds no licensed source code and no Go code | `audit:check-port`, `audit:check-grid`, `threat:CP3` |
 | Every dependency and every pinned image has to pass a vulnerability scan | `scanctl:osv-scanner`, `scanctl:trivy`, `checks:scan`, `threat:CP5` |
-| A known vulnerability (CVE) that has a fix in a pinned image fails the scheduled scan until a newer pin clears it or a dated acceptance covers it | `scanctl:trivy`, `checks:scan` |
+| A known vulnerability (CVE) in a pinned image fails the scheduled scan only when a newer tag of the same version line, out for a week, fixes it and the pin has not moved; every other finding in a pinned image is reported | `scanctl:trivy`, `checks:scan` |
 | Static analysis runs on every change | `scanctl:semgrep`, `scanctl:zizmor` |
 | GitHub Actions are pinned by digest, and a tag moved to another commit is not adopted on its own | `scanctl:zizmor`, `threat:CP6` |
 | The installer builds, passes its lint checks and passes its tests | `checks:python`, `checks:wheel`, `checks:syntax`, `checks:gates`, `checks:sentences` |
