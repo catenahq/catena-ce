@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ci:
-    uses: catenahq/contracts/.github/workflows/pr.yml@e17f17368d2c8586fda531105cb46e9350ad6a82 # main
+    uses: catenahq/contracts/.github/workflows/pr.yml@main
     permissions:
       contents: read
       actions: read
