@@ -623,8 +623,9 @@ config:
     residence: store
     panel: {group: alerts, section: config, kind: text, optional: true}
 
-  # The web addresses an administrator adds for the uptime check, separated by
-  # commas or spaces, at most twenty. No `var`: catena-admin's catena-uptime
+  # The web addresses an administrator adds for the uptime check, a JSON array
+  # of at most twenty objects, each with a `url` and an optional `name`, written
+  # by the panel's Uptime settings. No `var`: catena-admin's catena-uptime
   # reads it off the store on every run.
   - key: UPTIME_OTHER_URLS
     residence: store
