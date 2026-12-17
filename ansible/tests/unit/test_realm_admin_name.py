@@ -19,6 +19,8 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from test_kcadm_starts_with_the_jvm_options import JVM_OPTS
+
 ANSIBLE = Path(__file__).resolve().parents[2]
 BOOTSTRAP = ANSIBLE / "reconcile" / "roles" / "keycloak" / "tasks" / "realm_bootstrap.yml"
 
@@ -79,7 +81,7 @@ def _task(fragment: str) -> dict:
 
 def _variables(task: dict, first="Alex", last="Tremblay", **extra) -> dict:
     return {"_keycloak_realm_server_ct": {"stdout": CT}, "keycloak_realm": "vps",
-            "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1", "admin_email": ADMIN, "admin_first_name": first, "admin_last_name": last,
+            "keycloak_kcadm_jvm_opts": JVM_OPTS, "admin_email": ADMIN, "admin_first_name": first, "admin_last_name": last,
             **extra}
 
 

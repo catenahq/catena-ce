@@ -211,8 +211,9 @@
     fail_msg: "journald's catena drop-in no longer keeps the journal persistent and sealed"
 
 # The resolver answers no multicast name query: nothing listens on LLMNR's 5355.
+# TCP and UDP only: for a unix socket `sport` matches its inode number.
 - name: "validate/host_maintenance: LLMNR listeners"
-  ansible.builtin.command: ss -lnH sport = :5355
+  ansible.builtin.command: ss -lntuH sport = :5355
   register: _check_llmnr
   changed_when: false
   failed_when: false

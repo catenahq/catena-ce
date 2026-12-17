@@ -28,6 +28,7 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from test_kcadm_starts_with_the_jvm_options import JVM_OPTS
 from test_realm_bootstrap_settles import BOOTSTRAP, _render
 
 STEP = "the master realm locks out wrong passwords and asks its admin for a second factor"
@@ -138,7 +139,7 @@ def _run(tmp_path: Path, master: dict, enforce: str = "false", fail: dict | None
     state.write_text(json.dumps({"master": master, "calls": [], "fail": fail or {}}))
     variables = {"_keycloak_realm_server_ct": {"stdout": CT}, "admin_email": ADMIN,
                  "keycloak_enforce_mfa": enforce,
-                 "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1",
+                 "keycloak_kcadm_jvm_opts": JVM_OPTS,
                  "keycloak_master_admins_path": str(tmp_path / "admins.json")}
     script = Templar(loader=DataLoader(), variables=variables).template(
         trust_as_template(task["ansible.builtin.shell"]))

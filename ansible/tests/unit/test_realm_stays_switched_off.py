@@ -32,6 +32,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import add_all_plugin_dirs
 from ansible.template import Templar, trust_as_template
 
+from test_kcadm_starts_with_the_jvm_options import JVM_OPTS
 from test_realm_bootstrap_settles import _render
 
 ANSIBLE = Path(__file__).resolve().parents[2]
@@ -170,7 +171,7 @@ def _list(tmp_path: Path, realms=("master", "vps"), down=False):
     state = tmp_path / "state.json"
     state.write_text(json.dumps({"realms": list(realms), "down": down}))
     templar = Templar(loader=DataLoader(), variables={"_kc_master_login": {"stdout": CT},
-                                                             "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1"})
+                                                             "keycloak_kcadm_jvm_opts": JVM_OPTS})
     argv = [templar.template(trust_as_template(a)) for a in task["ansible.builtin.command"]["argv"]]
     return subprocess.run(
         [str(docker), *argv[1:]], text=True, capture_output=True,

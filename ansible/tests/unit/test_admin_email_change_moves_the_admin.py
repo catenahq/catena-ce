@@ -28,6 +28,8 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import add_all_plugin_dirs
 from ansible.template import Templar, trust_as_template
 
+from test_kcadm_starts_with_the_jvm_options import JVM_OPTS
+
 ANSIBLE = Path(__file__).resolve().parents[2]
 ROLE = ANSIBLE / "reconcile" / "roles" / "keycloak"
 BOOTSTRAP = ROLE / "tasks" / "realm_bootstrap.yml"
@@ -101,7 +103,7 @@ def _script(recorded: str, current: str) -> str:
     variables = {
         "_kc_recorded_admin_email": recorded, "admin_email": current,
         "keycloak_realm": "vps", "_kc_master_login": {"stdout": CT},
-        "keycloak_kcadm_jvm_opts": "-XX:TieredStopAtLevel=1",
+        "keycloak_kcadm_jvm_opts": JVM_OPTS,
     }
     return Templar(loader=DataLoader(), variables=variables).template(
         trust_as_template(task["ansible.builtin.shell"]))
