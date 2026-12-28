@@ -86,7 +86,13 @@
 # ─── readiness ───────────────────────────────────────────────────────────
 # Gate downstream (reconcile/roles/keycloak provision_db) on the cluster actually
 # accepting connections -- container-exists is not readiness (the entrypoint
-# runs initdb + a first-boot restart on a fresh volume).
+# runs initdb + a first-boot restart on a fresh volume). The image pull is waited
+# for first, outside the 120s of the gate.
+- name: "postgres: wait for the image"
+  ansible.builtin.import_tasks: "{{ playbook_dir }}/tasks/wait_image_pulled.yml"
+  vars:
+    pulled_service: "{{ catena_postgres_service_name }}"
+
 - name: "postgres: wait for catena-postgres to accept connections"
   ansible.builtin.shell:
     cmd: |

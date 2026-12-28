@@ -1,6 +1,15 @@
-"""Ansible filter: is a failed `docker stack deploy` attempt worth another one.
+"""Ansible filters: is a swarm task still waiting on its image.
 
     swarm_deploy_transient(rc, output, tasks, converged=False) -> bool
+    swarm_image_pending(tasks) -> bool
+
+The first says whether a failed `docker stack deploy` attempt is worth another
+one. The second is for a service created detached: `tasks` is the `docker
+service ps --no-trunc` rows of that one service, "<CurrentState> || <Error>",
+newest first, and the answer is True while the newest task has not got its
+image: no task yet, a state before the pull, or what the timeout rule below
+counts as a pull. A task that reads Ready has its image or waits to be
+restarted, so the one before it decides.
 
 `rc` and `output` (stdout then stderr) are the attempt's own;
 `tasks` is the per-task state reconcile/roles/infrastructure/tasks/
@@ -68,6 +77,21 @@ def swarm_deploy_transient(rc, output, tasks, converged=False):
     return bool(TRANSIENT.search(output + tasks))
 
 
+BEFORE_PULL = re.compile(r"^(New|Allocated|Pending|Assigned|Accepted)\b")
+
+
+def swarm_image_pending(tasks):
+    rows = [row for row in str(tasks or "").splitlines() if row.strip()]
+    if not rows:
+        return True
+    newest = next((row for row in rows if not row.startswith("Ready ")), "")
+    # A task no node accepts stays Pending and pulls nothing.
+    if "no suitable node" in newest:
+        return False
+    return bool(BEFORE_PULL.search(newest)) or swarm_deploy_transient(TIMED_OUT, "", newest)
+
+
 class FilterModule:
     def filters(self):
-        return {"swarm_deploy_transient": swarm_deploy_transient}
+        return {"swarm_deploy_transient": swarm_deploy_transient,
+                "swarm_image_pending": swarm_image_pending}

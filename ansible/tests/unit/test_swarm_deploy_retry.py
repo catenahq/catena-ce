@@ -132,5 +132,21 @@ def test_each_retry_and_failure_prints_the_per_task_state(path: Path, fragment: 
     assert "_swarm_diag_taskps.stdout" in msg, msg
 
 
-def test_filter_module_exposes_the_filter() -> None:
-    assert set(FilterModule().filters()) == {"swarm_deploy_transient"}
+@pytest.mark.parametrize("rows,pending", [
+    ("", True),
+    ("Pending 1 second ago || ", True),
+    ("Preparing 2 minutes ago || ", True),
+    ('Ready 1 second ago || \nRejected 6 seconds ago || "No such image: postgres:18"', True),
+    ("Starting 3 seconds ago || ", False),
+    ("Running 1 minute ago || ", False),
+    ('Ready 1 second ago || \nFailed 8 seconds ago || "task: non-zero exit (1)"', False),
+    ('Running 1 minute ago || \nRejected 2 minutes ago || "No such image: postgres:18"', False),
+    ('Pending 2 minutes ago || "no suitable node (insufficient resources on 1 node)"', False),
+], ids=["no-task", "before-pull", "pulling", "pull-failed", "starting", "running",
+        "crash-loop", "pulled-after-a-failure", "no-suitable-node"])
+def test_a_detached_service_waits_only_while_its_image_is_pending(rows: str, pending: bool) -> None:
+    assert FilterModule().filters()["swarm_image_pending"](rows) is pending
+
+
+def test_filter_module_exposes_the_filters() -> None:
+    assert set(FilterModule().filters()) == {"swarm_deploy_transient", "swarm_image_pending"}
