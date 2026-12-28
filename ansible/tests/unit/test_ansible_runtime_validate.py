@@ -42,6 +42,12 @@ def test_the_include_comes_after_the_install():
     assert install < include
 
 
+def test_a_galaxy_outage_fails_neither_the_install_nor_validate():
+    install = next(t for t in MAIN if "ansible-galaxy" in str(t.get("ansible.builtin.command")))
+    assert install["failed_when"] is False
+    assert "profile_tasks" not in str(VALIDATE)
+
+
 def test_validate_asserts_the_venv_is_root_0755():
     task = next(t for t in VALIDATE if "ansible.builtin.include_role" in t)
     assert task["ansible.builtin.include_role"] == {"name": "common", "tasks_from": "_assert_path_perms"}
