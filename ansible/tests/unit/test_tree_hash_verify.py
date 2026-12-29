@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ANSIBLE_DIR = Path(__file__).resolve().parents[2]
 if str(ANSIBLE_DIR) not in sys.path:
@@ -120,6 +121,14 @@ def test_the_built_keycloak_extension_is_not_part_of_the_hash_but_is_still_check
     jar.chmod(0o664)
     with pytest.raises(ValueError, match="writable by group or other"):
         tree_hash.verify(staged)
+
+
+def test_the_collection_archive_is_not_part_of_the_hash(staged):
+    role = ANSIBLE_DIR / "bootstrap" / "roles" / "ansible_runtime"
+    rel = yaml.safe_load((role / "defaults" / "main.yml").read_text())["ansible_runtime_posix_archive"]
+    (staged / rel).parent.mkdir(parents=True)
+    (staged / rel).write_bytes(b"\x1f\x8b")
+    assert tree_hash.verify(staged)["describe"] == "v1.2.3"
 
 
 def test_import_bytecode_is_not_part_of_the_hash_but_is_still_checked(staged):
