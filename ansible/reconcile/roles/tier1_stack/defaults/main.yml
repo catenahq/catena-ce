@@ -11,6 +11,10 @@ tier1_stack_path: "{{ tier1_stack_dir }}/tier1.yml"
 # that includes tasks/reconcile_one.yml.
 tier1_engine_bin: /usr/local/bin/catena-tier1
 
+# Seconds one image download may take before it is killed and tried again. Docker
+# keeps the layers that finished, so the next try goes on from them.
+tier1_pull_timeout: 600
+
 # Services that MUST have contributed a spec before the file is written.
 #
 # This is the guard against a partial render. A `--tags postgres` converge

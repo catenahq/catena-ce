@@ -8,8 +8,9 @@ ends on this role's own render.
 - `tasks/spec_one.yml` asks the `catena-tier1` host engine for one service's
   built-in spec (`catena-tier1 spec <name>`), then lifts its image to the pin
   the on-host update lane recorded when that pin is newer.
-- `tasks/reconcile_one.yml` passes one spec to `catena-tier1 apply` on stdin;
-  the engine creates the service, or updates whatever differs from the spec.
+- `tasks/reconcile_one.yml` downloads the spec's image when the host lacks it,
+  then passes the spec to `catena-tier1 apply` on stdin; the engine creates the
+  service, or updates whatever differs from the spec.
 - `tasks/main.yml` turns every spec the roles collected into
   `/etc/catena/stacks/tier1.yml` (the control plane) and loads it with
   `docker stack config`, which type-checks the specs against the docker this
@@ -19,6 +20,7 @@ ends on this role's own render.
 ## Inputs
 
 - Defaults: `tier1_engine_bin` (`/usr/local/bin/catena-tier1`),
+  `tier1_pull_timeout` (seconds per image download attempt),
   `tier1_stack_dir` (`/etc/catena/stacks`), `tier1_stack_path` (the rendered
   file) and `tier1_stack_required`, the control-plane services `tier1.yml`
   waits for.

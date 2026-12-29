@@ -14,6 +14,7 @@ Run: uv run pytest tests/unit/test_tier1_declaration.py
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -91,6 +92,36 @@ def test_changed_comes_from_the_engines_own_count():
     cond = str(_task(RECONCILE, "reconcile via catena-tier1")["changed_when"])
     assert "changed=0" in cond
     assert "not in" in cond
+
+
+def test_the_image_is_downloaded_before_the_engine_runs():
+    """The postgres role allows its service 120 s to answer. A download inside
+    that wait fails an install on a slow connection."""
+    names = [t.get("name") or "" for t in yaml.safe_load(RECONCILE.read_text())]
+    download = next(i for i, n in enumerate(names) if "download the image" in n)
+    apply = next(i for i, n in enumerate(names) if "reconcile via catena-tier1" in n)
+    assert download < apply
+
+
+@pytest.mark.parametrize(("on_host", "pull_rc", "calls", "rc"), [
+    (True, 1, ["image inspect postgres:18@sha256:abc"], 0),
+    (False, 0, ["image inspect postgres:18@sha256:abc", "pull --quiet postgres:18@sha256:abc"], 0),
+    (False, 1, ["image inspect postgres:18@sha256:abc", "pull --quiet postgres:18@sha256:abc"], 1),
+])
+def test_only_a_missing_image_asks_the_registry(tmp_path, on_host, pull_rc, calls, rc):
+    log = tmp_path / "calls"
+    docker = tmp_path / "docker"
+    docker.write_text(f'#!/bin/sh\necho "$*" >> {log}\n'
+                      f'case "$1" in image) exit {0 if on_host else 1} ;; *) exit {pull_rc} ;; esac\n')
+    docker.chmod(0o755)
+    cmd = _task(RECONCILE, "download the image")["ansible.builtin.shell"]["cmd"]
+    cmd = (cmd.replace("{{ tier1_spec.image | quote }}", "postgres:18@sha256:abc")
+           .replace("{{ tier1_pull_timeout }}", str(_defaults()["tier1_pull_timeout"])))
+    assert "{{" not in cmd
+    done = subprocess.run(["/bin/sh", "-c", cmd], check=False,
+                          env={"PATH": f"{tmp_path}:/usr/bin:/bin"})
+    assert done.returncode == rc
+    assert log.read_text().splitlines() == calls
 
 
 def test_a_missing_engine_stops_the_converge():

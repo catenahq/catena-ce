@@ -49,6 +49,21 @@
       brings the control plane up.
   when: not (_t1_bin.stat.exists | default(false))
 
+# Download the image before swarm is asked to run it: the caller's readiness
+# wait then times the start alone, however slow the connection, and an update
+# that stops the running task first does not keep it stopped for a download. A
+# host that has the image asks no registry, so it converges with none reachable.
+- name: "tier1: {{ tier1_spec.name }} -- download the image"
+  ansible.builtin.shell:
+    cmd: >-
+      docker image inspect {{ tier1_spec.image | quote }} >/dev/null 2>&1
+      || timeout {{ tier1_pull_timeout }} docker pull --quiet {{ tier1_spec.image | quote }}
+  register: _t1_pull
+  until: _t1_pull.rc == 0
+  retries: 5
+  delay: 10
+  changed_when: false
+
 # The declaration is passed on stdin rather than written to a file: the spec is
 # already assembled here, and a file would be a third copy of it (role vars,
 # the rendered stack oracle, the file) whose staleness nothing detects.
