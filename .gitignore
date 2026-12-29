@@ -28,3 +28,7 @@ __pycache__/
 # build places in the role.
 ansible/reconcile/roles/keycloak/provider/target/
 ansible/reconcile/roles/keycloak/files/catena-keycloak.jar
+
+# The ansible.posix collection archive the catena-admin image build places in
+# the role.
+ansible/bootstrap/roles/ansible_runtime/files/ansible-posix.tar.gz

@@ -39,3 +39,26 @@
     _assert_paths:
       - { path: "{{ ansible_runtime_dir }}", type: directory, owner: root, group: root, mode: "0755" }
       - { path: "{{ ansible_runtime_dir }}/bin", type: directory, owner: root, group: root, mode: "0755" }
+
+# A tree that holds the collection archive leaves no server without the
+# collection. A tree without it has nothing to check.
+- name: "validate/ansible_runtime: look for the collection archive"
+  ansible.builtin.stat:
+    path: "{{ playbook_dir | dirname | dirname }}/{{ ansible_runtime_posix_archive }}"
+  register: _ansible_runtime_posix_archive
+
+- name: "validate/ansible_runtime: look for the installed collection"
+  ansible.builtin.stat:
+    path: "{{ ansible_runtime_collections_dir }}/ansible_collections/ansible/posix/MANIFEST.json"
+  register: _ansible_runtime_posix_manifest
+  when: _ansible_runtime_posix_archive.stat.exists
+
+- name: "validate/ansible_runtime: the collection the tree carries is installed"
+  ansible.builtin.assert:
+    that:
+      - _ansible_runtime_posix_manifest.stat.exists
+    fail_msg: >-
+      The tree carries {{ ansible_runtime_posix_archive }} and
+      {{ ansible_runtime_collections_dir }} has no ansible.posix, so the
+      converge log has no task times.
+  when: _ansible_runtime_posix_archive.stat.exists
