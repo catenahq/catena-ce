@@ -789,7 +789,6 @@ take about 2 GB. See [README.md](README.md).
 | --- | --- |
 | Catena installs and runs on a server with less than 8 GB of memory, and the shared antivirus scanner reloads its virus signatures without keeping two copies of them in memory | `bench:ce_install_suite`, `bench:clamd_reload_on_a_small_host`, `checks:python` |
 | An install finishes while Ansible Galaxy, the public server that holds Ansible add-ons, cannot be reached | `checks:python` |
-| An install on a slow connection waits for the proxy and database images to finish downloading before it times how long those services take to start | `checks:python` |
 
 ## Scenarios outside the invariants
 
