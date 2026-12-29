@@ -104,6 +104,7 @@ logged in as `ops`, runs the rest of the install.
 | An admin password reaches the server as a file with mode 0600 that exists only for the length of the run, and the installer generates no secret | `checks:python`, **no bench yet** |
 | The dashboard is reached through an SSH port forward, made with the `panel` account, to the server's loopback address | `bench:ce_install_suite#stage-3-bare-install` |
 | `connect` opens the `panel` account's port forward to the dashboard from the client's machine | `checks:python`, **no bench yet** |
+| On a slow connection, an install goes on while the Postgres image or the dashboard image is still downloading, for up to half an hour each | `checks:python`, **no bench yet** |
 | `uninstall` hands the server back to Debian: Debian's package updates run with Debian's default settings again, and no container engine package stays locked at its version | `bench:ce_uninstall#stage-3-handback-asserts` |
 | `uninstall` removes the dashboard and leaves the apps running; running the install again brings the dashboard back | **no bench yet** |
 | `uninstall` prints instructions for tearing down what remains | **no bench yet** |

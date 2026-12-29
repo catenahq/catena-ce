@@ -154,11 +154,17 @@
     - _ca_service.rc | default(1) != 0
 
 # `docker service create` returns as soon as swarm ACCEPTS the spec (--detach),
-# so the service existing is not the service running. Poll until a task reports
-# Running, bounded. The bound is the point: a task that can never start
+# so the service existing is not the service running. Wait for the image, then
+# poll until a task reports Running, bounded. The bound is the point: a task that can never start
 # (missing secret, port in use, image that will not run, crash loop under
 # --restart-condition=any) ends this wait with a diagnosis instead of parking
 # the install with no output and nothing to read.
+- name: "Catena-admin: wait for the image"
+  ansible.builtin.import_tasks: "{{ playbook_dir }}/tasks/wait_image_pulled.yml"
+  vars:
+    pulled_service: "{{ catena_admin_service_name }}"
+  when: catena_admin_deploy_from_converge | bool
+
 - name: "Catena-admin: wait for the service to converge"
   ansible.builtin.command:
     argv:
