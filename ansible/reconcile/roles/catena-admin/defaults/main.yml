@@ -126,8 +126,8 @@ catena_admin_desired:
 catena_admin_direct_port: 8001
 
 # How long the converge waits for a newly-created service to report a Running
-# task before giving up and printing what swarm said. Five minutes: long enough
-# for a cold image pull on a slow link, short enough that a task which will
+# task before giving up and printing what swarm said. Five minutes, counted once
+# the image of a new service is pulled: short enough that a task which will
 # never start is reported rather than waited on.
 catena_admin_converge_retries: 60
 catena_admin_converge_delay: 5

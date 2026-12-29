@@ -88,8 +88,10 @@ tee_pid=""
 start_log() { exec > >(tee -p -a "$log" 3>&- 8>&-) 2>&1; tee_pid=$!; }
 # Waits for tee to write everything sent to it; a child still holding the
 # pipe open ends the wait after 20 seconds.
+# The outer redirect gives the watchdog /dev/null from its fork: killed as it
+# starts, bash prints "wait_for: No record of process" on the stderr it holds.
 await_tee() {
-    { sleep 20; kill "$tee_pid"; } >/dev/null 2>&1 3>&- 8>&- &
+    { { sleep 20; kill "$tee_pid"; } >/dev/null 2>&1 3>&- 8>&- & } 2>/dev/null
     local watchdog=$!
     wait "$tee_pid" || true
     kill "$watchdog" 2>/dev/null || true

@@ -104,6 +104,7 @@ logged in as `ops`, runs the rest of the install.
 | An admin password reaches the server as a file with mode 0600 that exists only for the length of the run, and the installer generates no secret | `checks:python`, **no bench yet** |
 | The dashboard is reached through an SSH port forward, made with the `panel` account, to the server's loopback address | `bench:ce_install_suite#stage-3-bare-install` |
 | `connect` opens the `panel` account's port forward to the dashboard from the client's machine | `checks:python`, **no bench yet** |
+| On a slow connection, an install goes on while the Postgres image or the dashboard image is still downloading, for up to half an hour each | `checks:python`, **no bench yet** |
 | `uninstall` hands the server back to Debian: Debian's package updates run with Debian's default settings again, and no container engine package stays locked at its version | `bench:ce_uninstall#stage-3-handback-asserts` |
 | `uninstall` removes the dashboard and leaves the apps running; running the install again brings the dashboard back | **no bench yet** |
 | `uninstall` prints instructions for tearing down what remains | **no bench yet** |
@@ -549,7 +550,7 @@ declares. Catena's sign-on extension
 | An application setting that holds a line break is refused, and the setting keeps its previous value | `bench:apps_folder_round_trip#stage-2-settings-arrive-as-typed` |
 | `catena-apps` runs `docker stack deploy` as root with the `.env` values as its only environment, and refuses the `.env` keys that change how the Docker client or the program loader behaves (`DOCKER_*`, `PATH`, `HOME`, `LD_*`, the proxy variables) | **no bench yet** |
 | The app checker, which checks an application's compose file, runs before every deploy, and a compose file it rejects is not deployed | `bench:app_checker_catalog#stage-4-deployed-file-counted-on-its-tile`, `bench:host_network_app_ports#stage-6-hand-copy-refused` |
-| A compose file that fails to load is rejected before it reaches a server | `workflow:catena-templates/app-ci.yml#repo` |
+| A compose file that fails to load is rejected before it reaches a server | `workflow:catena-templates/ci.yml#ci` |
 | An application whose compose file was edited into a broken state is repaired in place from the source it was published from | `bench:repair_broken_template_round_trip` |
 | An application gets the host network, the server's own network with no container network in between, only when its compose file comes from Catena's catalogue and declares it; an application whose catalogue file was changed by hand gets the host network when its edited file declares it, and the application's page and card then say that it runs with the host network | `bench:host_network_app_ports#stage-2-ports-open`, `bench:host_network_app_ports#stage-6-hand-copy-refused` |
 | An application gets the container engine's socket, which controls every container on the server, only when its compose file comes from Catena's catalogue and declares it; an application whose catalogue file was changed by hand gets the socket when its edited file declares it, and the application's page and card then say that it runs with the container engine's socket | **no bench yet** |
@@ -787,6 +788,7 @@ take about 2 GB. See [README.md](README.md).
 | Invariant | Enforced by |
 | --- | --- |
 | Catena installs and runs on a server with less than 8 GB of memory, and the shared antivirus scanner reloads its virus signatures without keeping two copies of them in memory | `bench:ce_install_suite`, `bench:clamd_reload_on_a_small_host`, `checks:python` |
+| An install never contacts Ansible Galaxy, the public server that holds Ansible add-ons | `checks:python` |
 
 ## Scenarios outside the invariants
 

@@ -29,19 +29,6 @@
       The host would take the engines and then decline to run them, which is a
       worse state than not having installed it at all.
 
-- name: "validate/ansible_runtime: the profile_tasks callback resolves"
-  ansible.builtin.command:
-    argv:
-      - "{{ ansible_runtime_dir }}/bin/ansible-doc"
-      - -t
-      - callback
-      - -l
-  environment:
-    ANSIBLE_COLLECTIONS_PATH: "{{ ansible_runtime_collections_dir }}"
-  register: _ansible_runtime_callbacks
-  changed_when: false
-  failed_when: "'profile_tasks' not in _ansible_runtime_callbacks.stdout"
-
 # Root runs the interpreter in this venv on every reconcile, so a venv or a bin
 # directory anyone else can write is a way to run code as root.
 - name: "validate/ansible_runtime: only root can change the venv a root reconcile runs"
@@ -52,3 +39,26 @@
     _assert_paths:
       - { path: "{{ ansible_runtime_dir }}", type: directory, owner: root, group: root, mode: "0755" }
       - { path: "{{ ansible_runtime_dir }}/bin", type: directory, owner: root, group: root, mode: "0755" }
+
+# A tree that holds the collection archive leaves no server without the
+# collection. A tree without it has nothing to check.
+- name: "validate/ansible_runtime: look for the collection archive"
+  ansible.builtin.stat:
+    path: "{{ playbook_dir | dirname | dirname }}/{{ ansible_runtime_posix_archive }}"
+  register: _ansible_runtime_posix_archive
+
+- name: "validate/ansible_runtime: look for the installed collection"
+  ansible.builtin.stat:
+    path: "{{ ansible_runtime_collections_dir }}/ansible_collections/ansible/posix/MANIFEST.json"
+  register: _ansible_runtime_posix_manifest
+  when: _ansible_runtime_posix_archive.stat.exists
+
+- name: "validate/ansible_runtime: the collection the tree carries is installed"
+  ansible.builtin.assert:
+    that:
+      - _ansible_runtime_posix_manifest.stat.exists
+    fail_msg: >-
+      The tree carries {{ ansible_runtime_posix_archive }} and
+      {{ ansible_runtime_collections_dir }} has no ansible.posix, so the
+      converge log has no task times.
+  when: _ansible_runtime_posix_archive.stat.exists

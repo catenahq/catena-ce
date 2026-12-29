@@ -23,6 +23,15 @@ Nothing dispatches these binaries by name. The converge engine
 putting `ansible-playbook` in `/usr/local/bin` would only create a second way to
 run a converge that nobody audited.
 
+## The collection
+
+`ansible.cfg` loads the `profile_tasks` callback of `ansible.posix`, which
+prints the time of each task. The catena-admin image build puts the collection's
+archive in the tree at `ansible_runtime_posix_archive`, at the version
+`ansible_runtime_posix_spec` pins (Renovate moves it). The role installs it from
+that file alone and never contacts Ansible Galaxy; a tree without the archive
+installs without task times.
+
 ## The version is checked twice
 
 In `tasks/validate.yml`, which `tasks/main.yml` includes after installing and

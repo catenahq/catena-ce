@@ -42,6 +42,27 @@ def test_the_include_comes_after_the_install():
     assert install < include
 
 
+def test_the_collection_installs_from_the_archive_and_never_asks_galaxy():
+    install = next(t for t in MAIN if "ansible-galaxy" in str(t.get("ansible.builtin.command")))
+    argv = install["ansible.builtin.command"]["argv"]
+    assert "--offline" in argv
+    assert "{{ _ansible_runtime_posix_archive.stat.path }}" in argv
+    assert not any("ansible_runtime_posix_spec" in a or "://" in a for a in argv)
+    assert install["when"] == "_ansible_runtime_posix_archive.stat.exists"
+
+
+def test_a_tree_without_the_archive_says_so():
+    report = next(t for t in MAIN if "ansible.builtin.debug" in t)
+    assert report["when"] == "not _ansible_runtime_posix_archive.stat.exists"
+    assert "no task times" in report["ansible.builtin.debug"]["msg"]
+
+
+def test_validate_asks_for_the_collection_only_when_the_tree_carries_it():
+    check = next(t for t in VALIDATE if "ansible.builtin.assert" in t
+                 and "posix" in str(t["ansible.builtin.assert"]))
+    assert check["when"] == "_ansible_runtime_posix_archive.stat.exists"
+
+
 def test_validate_asserts_the_venv_is_root_0755():
     task = next(t for t in VALIDATE if "ansible.builtin.include_role" in t)
     assert task["ansible.builtin.include_role"] == {"name": "common", "tasks_from": "_assert_path_perms"}

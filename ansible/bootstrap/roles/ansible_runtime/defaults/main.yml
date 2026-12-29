@@ -21,9 +21,13 @@ ansible_runtime_spec: "ansible-core>=2.20,<2.23"
 
 # The collection that carries the profile_tasks callback (per-task times in the
 # converge log), installed beside the venv. ansible/ansible.cfg names the same
-# directory in collections_path.
+# directory in collections_path. The catena-admin image build downloads the
+# version ansible_runtime_posix_spec pins and places it at
+# ansible_runtime_posix_archive, a path from the tree root that git ignores and
+# helpers/tree_hash.py leaves out of the hash.
 ansible_runtime_collections_dir: "{{ ansible_runtime_dir }}/collections"
 ansible_runtime_posix_spec: "ansible.posix:==2.2.2"
+ansible_runtime_posix_archive: ansible/bootstrap/roles/ansible_runtime/files/ansible-posix.tar.gz
 
 # What playbooks/reconcile.yml refuses below. Stated as a version rather than
 # derived from the spec above: the spec is what to INSTALL, this is what a host

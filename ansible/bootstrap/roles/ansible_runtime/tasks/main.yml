@@ -55,20 +55,37 @@
   changed_when: >-
     'Successfully installed' in (_ansible_runtime_pip.stdout | default(''))
 
-# Only the profile_tasks callback uses it; no task names the collection. Galaxy
-# prints "Installing" only when it installs something.
+# Only the profile_tasks callback uses the collection and no task names it, and
+# ansible skips a missing callback with a warning. So a tree without the archive
+# (a git checkout) installs without task times. --offline keeps ansible-galaxy
+# off every server, and it prints "Installing" only when it installs something.
+- name: "ansible runtime: look for the collection archive"
+  ansible.builtin.stat:
+    path: "{{ playbook_dir | dirname | dirname }}/{{ ansible_runtime_posix_archive }}"
+  register: _ansible_runtime_posix_archive
+
 - name: "ansible runtime: install {{ ansible_runtime_posix_spec }}"
   ansible.builtin.command:
     argv:
       - "{{ ansible_runtime_dir }}/bin/ansible-galaxy"
       - collection
       - install
-      - "{{ ansible_runtime_posix_spec }}"
+      - --offline
+      - "{{ _ansible_runtime_posix_archive.stat.path }}"
       - -p
       - "{{ ansible_runtime_collections_dir }}"
   register: _ansible_runtime_posix
   changed_when: >-
     'Installing' in (_ansible_runtime_posix.stdout | default(''))
+  when: _ansible_runtime_posix_archive.stat.exists
+
+- name: "ansible runtime: report a tree without the collection archive"
+  ansible.builtin.debug:
+    msg: >-
+      This tree has no {{ ansible_runtime_posix_archive }}, so
+      {{ ansible_runtime_posix_spec }} is not installed from it and the converge
+      log has no task times unless the server already has the collection.
+  when: not _ansible_runtime_posix_archive.stat.exists
 
 # The interpreter answers and is new enough: tasks/validate.yml, which
 # playbooks/validate.yml runs too.

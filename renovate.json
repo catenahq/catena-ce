@@ -6,6 +6,15 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "The collection with the callback that prints task times; the catena-admin image build downloads the pinned version.",
+      "managerFilePatterns": ["/^ansible/bootstrap/roles/ansible_runtime/defaults/main\\.yml$/"],
+      "matchStrings": ["ansible_runtime_posix_spec: \"ansible\\.posix:==(?<currentValue>[0-9.]+)\""],
+      "depNameTemplate": "ansible.posix",
+      "packageNameTemplate": "ansible.posix",
+      "datasourceTemplate": "galaxy-collection"
+    },
+    {
+      "customType": "regex",
       "description": "The container engine every install pins and catena-admin's catena-engine-upgrade moves hosts to. moby/moby tags engine releases docker-vX.Y.Z.",
       "managerFilePatterns": ["/^ansible/bootstrap/roles/docker/defaults/main\\.yml$/"],
       "matchStrings": ["docker_version: \"(?<currentValue>[0-9.]+)\""],

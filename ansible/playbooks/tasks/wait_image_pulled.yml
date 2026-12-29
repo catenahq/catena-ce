@@ -1,0 +1,21 @@
+---
+# Waits until swarm has the image of `pulled_service`, a service created
+# detached, so that the readiness wait after it times the start alone. 360
+# attempts 5 seconds apart: half an hour for the pull, the time the stack
+# deploys' attempts allow together. filter_plugins/swarm_deploy_retry.py says
+# what counts as a pull.
+- name: "Swarm: wait for the image of {{ pulled_service }}"
+  ansible.builtin.command:
+    argv:
+      - docker
+      - service
+      - ps
+      - "{{ pulled_service }}"
+      - --no-trunc
+      - --format
+      - "{{ '{{' }}.CurrentState{{ '}}' }} || {{ '{{' }}.Error{{ '}}' }}"
+  register: _image_pull
+  changed_when: false
+  retries: 360
+  delay: 5
+  until: _image_pull.rc == 0 and not (_image_pull.stdout | swarm_image_pending)
