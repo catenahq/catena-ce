@@ -55,8 +55,10 @@
   changed_when: >-
     'Successfully installed' in (_ansible_runtime_pip.stdout | default(''))
 
-# Only the profile_tasks callback uses it; no task names the collection. Galaxy
-# prints "Installing" only when it installs something.
+# Only the profile_tasks callback uses it, no task names the collection, and
+# ansible skips a missing callback with a warning. So a failed download fails
+# nothing, and catena-converge tries again on the next converge. Galaxy prints
+# "Installing" only when it installs something.
 - name: "ansible runtime: install {{ ansible_runtime_posix_spec }}"
   ansible.builtin.command:
     argv:
@@ -69,6 +71,15 @@
   register: _ansible_runtime_posix
   changed_when: >-
     'Installing' in (_ansible_runtime_posix.stdout | default(''))
+  failed_when: false
+
+- name: "ansible runtime: report a collection that could not be downloaded"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ansible_runtime_posix_spec }} could not be installed, so the converge
+      log has no task times until a later converge installs it:
+      {{ _ansible_runtime_posix.stderr | default(_ansible_runtime_posix.msg | default(''), true) }}
+  when: _ansible_runtime_posix.rc | default(1) != 0
 
 # The interpreter answers and is new enough: tasks/validate.yml, which
 # playbooks/validate.yml runs too.
